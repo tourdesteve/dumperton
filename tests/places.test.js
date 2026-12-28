@@ -1,0 +1,14 @@
+const P=require('../places.js'),a=require('assert');
+const d=(s)=>new Date(s); // 2026-12-23 is a Wednesday
+const T=[['24/7','2026-12-23T03:00',true],['Mo-Fr 08:00-18:00','2026-12-23T09:00',true],['Mo-Fr 08:00-18:00','2026-12-26T09:00',false],
+['Mo-Su 16:00-02:00','2026-12-23T01:00',true],['Mo-Su 16:00-02:00','2026-12-23T03:00',false],['Tu 16:00-26:00','2026-12-23T01:30',true],
+['Fr-Mo 10:00-12:00','2026-12-27T11:00',true],['Mo-Su 09:00-17:00; We off','2026-12-23T11:00',false],['Mo-Sa 09:00-12:00,13:00-17:00; PH off','2026-12-23T12:30',false],
+['sunrise-sunset','2026-12-23T12:00',null],['Mo-Fr 10:00+','2026-12-23T12:00',null],['Apr-Oct 08:00-20:00','2026-12-23T12:00',null],['Mo-Fr 10:00-12:00, Sa 09:00-11:00','2026-12-23T11:00',true],['Mo-We 16:00-24:00, Th 16:00-01:00, Fr,Sa 14:00-02:00, Su 14:00-24:00','2026-12-27T01:00',true],['Tu-Th 16:00-01:00+, Fr 16:00-03:00','2026-12-23T17:00',null],['10:00-20:00','2026-12-23T11:00',true],[undefined,'2026-12-23T11:00',null]];
+for(const [s,t,w] of T)a.strictEqual(P.isOpen(s,d(t)),w,s+' '+t);
+const h={lat:40,lon:-75},n=new Date(),mk=tags=>P.toPlace({type:'node',id:1,lat:40,lon:-75.01,tags},h,n);
+a.equal(mk({amenity:'toilets',access:'private'}),null);a.equal(mk({amenity:'bar',toilets:'no'}),null);
+a.equal(mk({amenity:'bar'}).sure,false);a.equal(mk({amenity:'pub','toilets:access':'customers'}).sure,true);a.equal(mk({amenity:'toilets',access:'customers'}).kind,'bar');
+a(Math.abs(mk({amenity:'bar'}).metres-852)<3);
+(async()=>{const q=[];const r=await P.findPlaces(h,async s=>{q.push(s);return q.length==1?[{type:'node',id:1,lat:40,lon:-75,tags:{amenity:'bar'}}]:[{type:'way',id:2,center:{lat:40.02,lon:-75},tags:{amenity:'toilets'}}]});
+a.equal(q.length,2);a(!q[1].includes('biergarten'));a.equal(r.length,2);
+await a.rejects(P.findPlaces(h,async()=>{throw new Error('x')}));console.log('ok',q[0])})();
