@@ -1,4 +1,4 @@
-# Dumpertown
+# Dumperton
 
 Finds the nearest public restroom, and the nearest bar that may let you in if you buy a drink.
 
