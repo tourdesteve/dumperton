@@ -331,8 +331,10 @@
     showHints([...recent, ...found, { text, icon: 'look' }]);
   }
 
-  box.addEventListener('input', suggest);
-  box.addEventListener('focus', () => { box.select(); if (!box.value.trim()) suggest(); loadCities().then(() => { if (document.activeElement === box && box.value.trim() && !list.hidden) suggest(); }); });
+  // On a slow connection the list can arrive after the first letters, so add its cities then.
+  const ready = () => { if (!cities) loadCities().then(() => { if (cities && document.activeElement === box && box.value.trim() && !list.hidden) suggest(); }); };
+  box.addEventListener('input', () => { suggest(); ready(); });
+  box.addEventListener('focus', () => { box.select(); if (!box.value.trim()) suggest(); ready(); });
   box.addEventListener('blur', closeHints);
   list.addEventListener('pointerdown', e => e.preventDefault()); // keep focus in the box until the tap lands
   list.addEventListener('mousedown', e => e.preventDefault());
