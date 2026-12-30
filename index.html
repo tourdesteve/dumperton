@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a4a9c">
 <meta name="apple-mobile-web-app-title" content="Dumperton">
-<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" sizes="180x180" href="icon-180.png"><link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Sofia+Sans+Extra+Condensed:wght@800&display=swap">
 <link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="style.css">
 </head><body class="home">
 <svg width="0" height="0" class="defs" aria-hidden="true">
-  <symbol id="mark" viewBox="0 0 88 88"><rect x="4" y="6" width="22" height="76" rx="6" fill="currentColor"/><path fill="currentColor" fill-rule="evenodd" d="M25 11h23c24 0 36 14 36 33S72 77 48 77H25zM52 25c-11 0-15 8-15 19s4 19 15 19 18-8 18-19-7-19-18-19z"/><circle cx="15" cy="44" r="5" fill="var(--spot,#ffc53d)"/></symbol>
+  <symbol id="logo" viewBox="0 0 88 88"><path fill="currentColor" fill-rule="evenodd" d="M51 4a32 32 0 0 1 32 32V81a3 3 0 0 1-3 3h-5a3 3 0 0 1-3-3V60.15A32 32 0 1 1 51 4zM51 25a11 11 0 1 0 0 22a11 11 0 0 0 0-22z"/><path d="M72 50V36a21 21 0 1 0-21 21" fill="none" stroke="var(--cut,#0a4a9c)" stroke-width="2.6" stroke-linecap="round"/><path d="M72 70h11" stroke="var(--cut,#0a4a9c)" stroke-width="2.6" stroke-dasharray="2.2 2.2"/><path d="M8 18v36M8 36h43" stroke="var(--spot,#ffc53d)" stroke-width="8" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="mark" viewBox="0 0 88 88"><path fill="currentColor" fill-rule="evenodd" d="M51 4a32 32 0 0 1 32 32V81a3 3 0 0 1-3 3h-9a3 3 0 0 1-3-3V63.11A32 32 0 1 1 51 4zM51 23a13 13 0 1 0 0 26a13 13 0 0 0 0-26z"/><path d="M8 18v36M8 36h43" stroke="var(--spot,#ffc53d)" stroke-width="8" stroke-linecap="round" fill="none"/></symbol>
   <symbol id="look" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.500L21 21"/></symbol>
   <symbol id="here" viewBox="0 0 24 24"><path d="M20.5 3.500l-7 17-2.6-7.400L3.5 10.500z"/></symbol>
   <symbol id="go" viewBox="0 0 24 24"><path d="M5 12h13M12.5 5.500L19 12l-6.5 6.5"/></symbol>
@@ -27,7 +28,7 @@
 <form id="search" role="search"><svg class="m" viewBox="0 0 88 88" aria-hidden="true"><use href="#mark"/></svg><input id="place" type="search" aria-label="Search an address or place" placeholder="Search a place" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hints"><button aria-label="Search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#look"/></svg></button><ul id="hints" role="listbox" aria-label="Suggested places" hidden></ul></form>
 <p id="status" role="status"></p>
 <main id="start">
-  <svg class="m" viewBox="0 0 88 88" aria-hidden="true"><use href="#mark"/></svg>
+  <svg class="m" viewBox="0 0 88 88" aria-hidden="true"><use href="#logo"/></svg>
   <h1>Dumperton</h1><p class="big">You’re nearly there.</p><p>Find the nearest restroom, public places first.</p>
   <button id="find" class="cta">Find one near me</button>
 </main>

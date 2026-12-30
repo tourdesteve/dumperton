@@ -5,6 +5,7 @@
   const pic = html => { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstChild; };
   const mark = () => pic('<svg viewBox="0 0 88 88" aria-hidden="true"><use href="#mark"/></svg>');
   const use = id => pic(`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#${id}"/></svg>`);
+  const logo = () => pic('<svg viewBox="0 0 88 88" aria-hidden="true"><use href="#logo"/></svg>');
   const icon = p => p.icon === 'toilet' ? mark() : use(p.icon);
 
   const metric = !/-(US|LR|MM|GB)$/i.test(navigator.language);
@@ -109,7 +110,7 @@
       }));
       if (group.length > shown[k]) list.append(button('show', () => { shown[k] += 15; drawList(visible()); }, `Show more (${group.length - shown[k]})`));
     }
-    const fine = el('p', 'fine', 'Most places haven’t recorded a restroom policy, so ask before you order. Walking times are estimates. Your location is sent to OpenStreetMap services to find places nearby, what you type in search is sent to komoot’s Photon to suggest places, and your notes and recent searches stay on this device. Place data © ');
+    const fine = el('p', 'fine', 'Most places haven’t recorded a restroom policy, so ask before you order. Walking times are estimates. Your location is sent to OpenStreetMap services to find places nearby, and your notes and recent searches stay on this device. City names from GeoNames. Place data © ');
     const a = el('a', '', 'OpenStreetMap contributors'); a.href = 'https://www.openstreetmap.org/copyright'; fine.append(a, '.');
     list.append(fine);
   }
@@ -221,7 +222,7 @@
     const done = (answer, a, b) => () => {
       notes[v.id] = answer; save('restroom-notes', notes);
       if (here) { if (answer === 'no') chosen = null; draw(); fit(); }
-      screen('pink', el('header'), el('div', 'done', mark(), el('h2', '', a), el('p', '', b)), el('div', '', button('cta', leave, 'Done')));
+      screen('pink', el('header'), el('div', 'done', logo(), el('h2', '', a), el('p', '', b)), el('div', '', button('cta', leave, 'Done')));
     };
     screen('pink', el('header', '', mark()), el('div', 'done', el('h2', '', head), el('p', '', `Did you get in at ${v.name === 'Public restroom' ? 'the public restroom' : v.name}?`)),
       el('div', 'pair', button('cta', done('yes', 'Welcome to Dumperton.', 'Population: you.'), 'I got in'), button('cta', done('no', 'The council apologizes.', 'We’ll put that one last from now on.'), 'Turned away')), button('skip', leave, 'Skip'));
@@ -273,59 +274,65 @@
     return { lat: +hits[0].lat, lon: +hits[0].lon, accuracy: 0 };
   }
 
-  // ---- suggestions as you type. Nominatim forbids this use, so they come from Photon, whose free server is
-  // for light use: wait for a pause, ask once per text, and reuse answers. Pressing Search works without it.
-  const PHOTON = 'https://photon.komoot.io/api';
-  const box = $('place'), list = $('hints'), asked = new Map();
-  let hints = [], hintsFor = null, lit = -1, wait, asking;
+  // ---- suggestions as you type: recent searches and a built-in list of cities, so no server is asked on each
+  // key (Nominatim forbids that). The last row searches for the exact words, for addresses and landmarks.
+  const box = $('place'), list = $('hints');
+  const STATES = 'AL Alabama,AK Alaska,AZ Arizona,AR Arkansas,CA California,CO Colorado,CT Connecticut,DE Delaware,DC District of Columbia,FL Florida,GA Georgia,HI Hawaii,ID Idaho,IL Illinois,IN Indiana,IA Iowa,KS Kansas,KY Kentucky,LA Louisiana,ME Maine,MD Maryland,MA Massachusetts,MI Michigan,MN Minnesota,MS Mississippi,MO Missouri,MT Montana,NE Nebraska,NV Nevada,NH New Hampshire,NJ New Jersey,NM New Mexico,NY New York,NC North Carolina,ND North Dakota,OH Ohio,OK Oklahoma,OR Oregon,PA Pennsylvania,RI Rhode Island,SC South Carolina,SD South Dakota,TN Tennessee,TX Texas,UT Utah,VT Vermont,VA Virginia,WA Washington,WV West Virginia,WI Wisconsin,WY Wyoming';
+  let hints = [], lit = -1, cities, loading;
+  const fold = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.,'’]/g, '').replace(/\s+/g, ' ').trim();
 
-  function toHint(f) {
-    const p = f.properties, [lon, lat] = f.geometry.coordinates, road = [p.housenumber, p.street].filter(Boolean).join(' ');
-    const name = p.name || road || p.city;
-    const sub = [...new Set([p.name && road, p.city || p.district || p.county, p.state, p.countrycode === navigator.language.slice(-2).toUpperCase() ? '' : p.country])].filter(x => x && x !== name).join(', ');
-    return name && { name, sub, lat, lon };
+  function loadCities() { // cities.txt is sorted by population, biggest first
+    return loading ??= fetch('cities.txt').then(r => { if (!r.ok) throw 0; return r.text(); }).then(text => {
+      const states = Object.fromEntries(STATES.split(',').map(s => [s.slice(0, 2), s.slice(3)]));
+      let countries; try { countries = new Intl.DisplayNames('en', { type: 'region' }); } catch {}
+      cities = text.split('\n').map(line => {
+        const [name, st, cc, lat, lon] = line.split('|'), sub = st ? states[st] || st : countries?.of(cc) || cc;
+        return { name, sub, lat: +lat, lon: +lon, keys: [fold(`${name} ${sub}`), st && fold(`${name} ${st}`)].filter(Boolean) };
+      });
+    }).catch(() => { loading = null; });
   }
 
-  function showHints(items, text) {
-    hints = items; hintsFor = text; lit = -1; list.hidden = !items.length;
+  function findCities(text) {
+    const q = fold(text), out = [];
+    if (!cities || q.length < 2) return out;
+    for (let i = 0; i < cities.length && out.length < 60; i++) if (cities[i].keys.some(k => k.startsWith(q))) out.push([i, cities[i]]);
+    const near = c => here && Places.distance(here, c) < 150000; // a small town nearby is likelier than a big city far off
+    return out.sort((a, b) => a[0] * (near(a[1]) ? 0.02 : 1) - b[0] * (near(b[1]) ? 0.02 : 1)).slice(0, 4).map(x => x[1]);
+  }
+
+  function showHints(items) {
+    hints = items; lit = -1; list.hidden = !items.length;
     list.replaceChildren(...items.map((h, i) => {
-      const li = el('li', '', use(h.past ? 'past' : 'spot'), el('span', '', el('b', '', h.name), h.sub ? el('small', '', h.sub) : null));
+      const li = el('li', '', use(h.icon || 'spot'), el('span', '', el('b', '', h.text ? `Search for “${h.text}”` : h.name), h.sub ? el('small', '', h.sub) : null));
       li.id = 'hint' + i; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', false);
       li.addEventListener('click', () => take(h));
       return li;
     }));
     box.setAttribute('aria-expanded', !list.hidden); box.removeAttribute('aria-activedescendant');
   }
-  function closeHints() { clearTimeout(wait); asking?.abort(); showHints([], null); }
+  const closeHints = () => showHints([]);
+
+  const past = () => load('restroom-searches', []);
+  function remember(h) { save('restroom-searches', [h, ...past().filter(x => x.name !== h.name || x.sub !== h.sub)].slice(0, 3)); }
 
   function take(h) {
-    box.value = h.name; closeHints(); box.blur();
+    closeHints(); box.blur();
+    if (h.text) return run(async () => { const at = await lookUp(h.text); remember({ name: h.text, sub: '', lat: at.lat, lon: at.lon }); return at; });
     const { name, sub, lat, lon } = h;
-    save('restroom-searches', [{ name, sub, lat, lon }, ...load('restroom-searches', []).filter(x => x.lat !== lat || x.lon !== lon)].slice(0, 3));
+    box.value = name; remember({ name, sub, lat, lon });
     run(async () => ({ lat, lon, accuracy: 0 }));
   }
 
   function suggest() {
-    clearTimeout(wait); asking?.abort();
-    const text = box.value.trim(), key = text.toLowerCase();
-    if (!text) return showHints(load('restroom-searches', []).map(h => ({ ...h, past: true })), text);
-    if (asked.has(key)) return showHints(asked.get(key), text);
-    if (text.length < 3) return showHints([], text);
-    wait = setTimeout(async () => {
-      const ask = asking = new AbortController(), q = new URLSearchParams({ q: text, limit: 6 });
-      if (here) { q.set('lat', here.lat.toFixed(1)); q.set('lon', here.lon.toFixed(1)); } // roughly which city, not where they stand
-      try {
-        const r = await fetch(PHOTON + '?' + q, { signal: AbortSignal.any ? AbortSignal.any([ask.signal, AbortSignal.timeout(6000)]) : ask.signal });
-        if (!r.ok) throw 0;
-        const seen = new Set(), found = (await r.json()).features.map(toHint).filter(h => h && !seen.has(h.name + h.sub) && seen.add(h.name + h.sub)).slice(0, 5);
-        asked.set(key, found);
-        if (box.value.trim() === text && document.activeElement === box) showHints(found, text);
-      } catch { if (!ask.signal.aborted) showHints([], text); } // no suggestions; Search still works
-    }, 300);
+    const text = box.value.trim(), q = fold(text);
+    const recent = past().filter(h => fold(h.name).startsWith(q)).map(h => ({ ...h, icon: 'past' }));
+    if (!text) return showHints(recent);
+    const found = findCities(text).filter(c => !recent.some(h => h.name === c.name && h.sub === c.sub));
+    showHints([...recent, ...found, { text, icon: 'look' }]);
   }
 
   box.addEventListener('input', suggest);
-  box.addEventListener('focus', () => { box.select(); if (!box.value.trim()) suggest(); });
+  box.addEventListener('focus', () => { box.select(); if (!box.value.trim()) suggest(); loadCities().then(() => { if (document.activeElement === box && box.value.trim() && !list.hidden) suggest(); }); });
   box.addEventListener('blur', closeHints);
   list.addEventListener('pointerdown', e => e.preventDefault()); // keep focus in the box until the tap lands
   list.addEventListener('mousedown', e => e.preventDefault());
@@ -342,8 +349,9 @@
   $('find').addEventListener('click', () => run(locate));
   $('again').addEventListener('click', () => { $('place').value = ''; run(locate); });
   $('search').addEventListener('submit', e => { e.preventDefault(); 
-    const t = box.value.trim(), h = hints[lit] || (t && hintsFor === t && hints[0]); // what is on top of the list is what Search means
-    if (h) take(h); else if (t) { box.blur(); run(() => lookUp(t)); }
+    const t = box.value.trim(), q = fold(t); // Search means the highlighted row, a place typed in full, or the exact words
+    const h = hints[lit] || hints.find(x => x.name && [fold(x.name), fold(x.name + ' ' + (x.sub || '')), ...(x.keys || [])].includes(q)) || (t && { text: t });
+    if (h) take(h);
    });
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('walk').hidden) leave(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) askVisit(); });
