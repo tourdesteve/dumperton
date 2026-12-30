@@ -281,11 +281,11 @@
   let hints = [], lit = -1, cities, loading;
   const fold = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.,'’]/g, '').replace(/\s+/g, ' ').trim();
 
-  function loadCities() { // cities.txt is sorted by population, biggest first
-    return loading ??= fetch('cities.txt').then(r => { if (!r.ok) throw 0; return r.text(); }).then(text => {
+  function loadCities() { // cities.js is sorted by population, biggest first
+    return loading ??= new Promise((ok, no) => { const s = el('script'); s.src = 'cities.js'; s.onload = ok; s.onerror = no; document.head.append(s); }).then(() => {
       const states = Object.fromEntries(STATES.split(',').map(s => [s.slice(0, 2), s.slice(3)]));
       let countries; try { countries = new Intl.DisplayNames('en', { type: 'region' }); } catch {}
-      cities = text.split('\n').map(line => {
+      cities = window.CITIES.split('\n').map(line => {
         const [name, st, cc, lat, lon] = line.split('|'), sub = st ? states[st] || st : countries?.of(cc) || cc;
         return { name, sub, lat: +lat, lon: +lon, keys: [fold(`${name} ${sub}`), st && fold(`${name} ${st}`)].filter(Boolean) };
       });
