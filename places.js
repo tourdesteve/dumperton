@@ -54,6 +54,21 @@
     return week[day].some(([a, b]) => min >= a && min < b) || week[(day + 6) % 7].some(([a, b]) => min + 1440 >= a && min + 1440 < b);
   }
 
+  // When an open place closes, to the nearest 5 minutes: a Date, Infinity if not within a day, null if unknown.
+  function openUntil(text, now) {
+    if (!isOpen(text, now)) return null;
+    const t = new Date(now); t.setMinutes(Math.floor(t.getMinutes() / 5) * 5, 0, 0);
+    for (let i = 0; i < 288; i++) { t.setMinutes(t.getMinutes() + 5); if (!isOpen(text, t)) return t; }
+    return Infinity;
+  }
+
+  // Compass bearing from a to b, in degrees clockwise from north.
+  function bearing(a, b) {
+    const r = Math.PI / 180, dy = Math.sin((b.lon - a.lon) * r) * Math.cos(b.lat * r);
+    const dx = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lon - a.lon) * r);
+    return (Math.atan2(dy, dx) / r + 360) % 360;
+  }
+
   // Turns one OpenStreetMap element into a place, or null if its restroom is known to be off limits.
   // kind 'free' needs no purchase, 'buy' expects one. sure means the map says who may use the restroom.
   function toPlace(e, here, now) {
@@ -147,6 +162,6 @@
     return bad(free) && !bad(buy) || (!bad(buy) && free.metres > 900 && buy.metres < free.metres / 2) ? [buy, free] : [free, buy];
   }
 
-  root.Places = { distance, isOpen, toPlace, buildQuery, findPlaces, rank, pick, servers };
+  root.Places = { distance, bearing, isOpen, openUntil, toPlace, buildQuery, findPlaces, rank, pick, servers };
   if (typeof module !== 'undefined') module.exports = root.Places;
 })(globalThis);

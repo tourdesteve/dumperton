@@ -1,52 +1,42 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Dumperton</title>
-<meta name="claude:search" content="A phone-friendly restroom finder. It recommends one nearby restroom, with a backup where you buy something, on a muted map and in a list with walking times, opening hours and directions. Town-sign look in road-sign blue with gold for bars, cafés and fast food. Also called a toilet finder or bathroom map.">
 <meta name="description" content="Dumperton, the restroom finder. One good answer near you, public places first.">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0a4a9c">
 <meta name="apple-mobile-web-app-title" content="Dumperton">
 <link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon.png"><link rel="icon" href="icon.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;900&display=swap">
-<link rel="stylesheet" href="vendor/leaflet.css"><link rel="stylesheet" href="style.css">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&family=Sofia+Sans+Extra+Condensed:wght@800&display=swap">
+<link rel="stylesheet" href="vendor/maplibre-gl.css"><link rel="stylesheet" href="style.css">
 </head><body class="home">
-<svg width="0" height="0" class="defs" aria-hidden="true"><symbol id="mark" viewBox="0 0 88 88"><rect x="4" y="6" width="22" height="76" rx="6" fill="currentColor"/><path fill="currentColor" fill-rule="evenodd" d="M25 11h23c24 0 36 14 36 33S72 77 48 77H25zM52 25c-11 0-15 8-15 19s4 19 15 19 18-8 18-19-7-19-18-19z"/><circle cx="15" cy="44" r="5" fill="#ffc53d"/></symbol></svg>
-<header>
-  <h1><svg viewBox="0 0 88 88" aria-hidden="true"><use href="#mark"/></svg>Dumperton</h1>
-  <form id="search" role="search"><input id="place" type="search" aria-label="Search an address or place" placeholder="Address or place" autocomplete="off" enterkeyhint="search"><button aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg></button></form>
-  <button id="again" aria-label="Use my location" title="Use my location"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
-</header>
-<section id="start">
-  <svg class="scene" viewBox="0 0 600 400" preserveAspectRatio="xMidYMax slice" role="img" aria-label="Town sign: Welcome to Dumperton, twinned with Flushing, please wash your hands">
-    <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#bfe0fb"/><stop offset="1" stop-color="#eaf6ff"/></linearGradient><linearGradient id="hill" x2="0" y2="1"><stop stop-color="#7dbb62"/><stop offset="1" stop-color="#4f9550"/></linearGradient></defs>
-    <rect x="-900" y="-600" width="2400" height="1000" fill="url(#sky)"/>
-    <path d="M-900 270c300-60 600 10 900-10s400-40 700 0 500 20 800-10v150H-900z" fill="#a9d3a4"/>
-    <path d="M-900 340c400-50 700-30 1000-50s400 40 700 10 400 10 700 0v100H-900z" fill="url(#hill)"/>
-    <path d="M150 346h300l50 20H200z" fill="#3d7a40" opacity=".55"/>
-    <path d="M150 240h16v106h-16zM434 240h16v106h-16z" fill="#8c97a5"/><path d="M160 240h6v106h-6zM444 240h6v106h-6z" fill="#697585"/>
-    <rect x="115" y="42" width="370" height="222" rx="22" fill="#fff"/><rect x="123" y="50" width="354" height="206" rx="15" fill="#0a4a9c"/>
-    <g fill="#fff" text-anchor="middle" font-family="Overpass,Arial,sans-serif"><text x="300" y="88" font-size="21" font-weight="600">Welcome to</text><text x="300" y="142" font-size="56" font-weight="900">Dumperton</text><text x="300" y="177" font-size="21" font-weight="600">Twinned with Flushing</text></g>
-    <rect x="150" y="197" width="300" height="40" rx="7" fill="#ffc53d"/><text x="300" y="225" font-size="21" font-weight="700" text-anchor="middle" fill="#241a00" font-family="Overpass,Arial,sans-serif">Please wash your hands</text>
-  </svg>
-  <div class="ask"><h2>You’re nearly there.</h2><p>Find the nearest restroom: a public one first, or somewhere to buy a drink or a coffee.</p>
-    <button id="go">Find one near me</button></div>
-</section>
+<svg width="0" height="0" class="defs" aria-hidden="true">
+  <symbol id="mark" viewBox="0 0 88 88"><rect x="4" y="6" width="22" height="76" rx="6" fill="currentColor"/><path fill="currentColor" fill-rule="evenodd" d="M25 11h23c24 0 36 14 36 33S72 77 48 77H25zM52 25c-11 0-15 8-15 19s4 19 15 19 18-8 18-19-7-19-18-19z"/><circle cx="15" cy="44" r="5" fill="var(--spot,#ffc53d)"/></symbol>
+  <symbol id="look" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.500L21 21"/></symbol>
+  <symbol id="here" viewBox="0 0 24 24"><path d="M20.5 3.500l-7 17-2.6-7.400L3.5 10.500z"/></symbol>
+  <symbol id="go" viewBox="0 0 24 24"><path d="M5 12h13M12.5 5.500L19 12l-6.5 6.5"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="library" viewBox="0 0 24 24"><path d="M12 7c-2-2-5-2.5-8-2v13c3-.5 6 0 8 2 2-2 5-2.5 8-2V5c-3-.5-6 0-8 2zM12 7v13"/></symbol>
+  <symbol id="cafe" viewBox="0 0 24 24"><path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM17 10.500h1.500a2.5 2.5 0 0 1 0 5H17M8 3v2.500M12.5 3v2.5"/></symbol>
+  <symbol id="bar" viewBox="0 0 24 24"><path d="M6 8h10v12H6zM16 11h2.500a1.5 1.5 0 0 1 1.5 1.500v3a1.5 1.5 0 0 1-1.5 1.500H16M6 8a2.5 2.5 0 0 1 2-4 3.5 3.5 0 0 1 6 0 2.5 2.5 0 0 1 2 4"/></symbol>
+  <symbol id="fast_food" viewBox="0 0 24 24"><path d="M4 10a8 6 0 0 1 16 0zM3 13.500h18M5 17h14a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/></symbol>
+</svg>
+<div id="map" aria-hidden="true"></div>
+<form id="search" role="search"><svg class="m" viewBox="0 0 88 88" aria-hidden="true"><use href="#mark"/></svg><input id="place" type="search" aria-label="Search an address or place" placeholder="Search a place" autocomplete="off" enterkeyhint="search"><button aria-label="Search"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#look"/></svg></button></form>
 <p id="status" role="status"></p>
-<section id="visit" aria-live="polite" hidden></section>
-<main id="results" hidden>
-  <div id="map" role="region" aria-label="Map of nearby restrooms"></div>
-  <div id="panel">
-    <section id="answer" aria-live="polite"></section>
-    <div class="tabs" role="group" aria-label="What to show">
-      <button data-kind="all" aria-pressed="true">All</button><button data-kind="free" aria-pressed="false">Public</button><button data-kind="buy" aria-pressed="false">Buy something</button>
-    </div>
-    <div class="chips" role="group" aria-label="Filters"><button id="open" aria-pressed="true">Hide closed</button><button id="wheel" aria-pressed="false">Wheelchair accessible</button></div>
-    <div id="list"></div>
-    <p class="fine">Libraries, bars, cafés and fast food are listed because they’re nearby. Most haven’t recorded a restroom policy, so ask before you order. Walking times are estimates. Your location is sent to OpenStreetMap services to look up places nearby, and your own notes stay on this device.</p>
-    <p class="fine">Place data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.</p>
-  </div>
+<main id="start">
+  <svg class="m" viewBox="0 0 88 88" aria-hidden="true"><use href="#mark"/></svg>
+  <h1>Dumperton</h1><p class="big">You’re nearly there.</p><p>Find the nearest restroom, public places first.</p>
+  <button id="find" class="cta">Find one near me</button>
 </main>
-<script src="vendor/leaflet.js"></script>
-<script src="places.js"></script><!--demo-->
-<script src="app.js"></script>
+<button id="again" aria-label="Use my location"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#here"/></svg></button>
+<main id="sheet" hidden>
+  <button id="grab" aria-expanded="false" aria-label="Show all places"></button>
+  <section id="top" aria-live="polite"></section>
+  <div id="more"><p id="details"></p>
+  <div id="chips" role="group" aria-label="What to show"></div>
+  <div id="list"></div></div>
+</main>
+<section id="walk" role="dialog" aria-modal="true" aria-label="Walking to a restroom" hidden></section>
+<script src="vendor/maplibre-gl.js" defer></script><script src="mapstyle.js" defer></script><script src="places.js" defer></script><script src="app.js" defer></script>
 </body></html>

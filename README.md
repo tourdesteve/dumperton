@@ -6,12 +6,15 @@ Static files, no build step and no keys. Serve the folder over HTTPS (browsers o
 
 - `places.js`: map lookups, opening hours, and what is known about each place
 - `app.js`, `style.css`, `index.html`: the page
-- `vendor/`: Leaflet 1.9.4
+- `mapstyle.js`: the look of the basemap, light and dark
+- `vendor/`: MapLibre GL JS 5.24.1
 
 How the one answer is chosen: `pick` in `places.js` adds distance for anything the map doesn't confirm (hours, who may use it), so a sure thing a little farther on beats a gamble next door.
 
 Color rules: blue is public, gold means you buy something, pink is for after a visit. Jokes come before or after a search, never during one.
 
-Place lookups use ovp.dresel.systems, a free volunteer-run server with no uptime guarantee, with overpass.private.coffee as backup. Address search uses Nominatim and map images use OpenStreetMap; both are for light use. Move to paid or self-hosted services before promoting the app widely.
+Tapping Go shows a full-screen arrow when the person shared their location on a phone, and opens their maps app otherwise. The arrow uses the phone's compass, points in a straight line, and asks "Did you get in?" on arrival.
+
+Place lookups use ovp.dresel.systems, a free volunteer-run server with no uptime guarantee, with overpass.private.coffee as backup. Address search and street names use Nominatim, for light use only. The basemap uses OpenFreeMap, which is free with no key and no request limit, but has no uptime guarantee. Move to paid or self-hosted services before promoting the app widely.
 
 Run the checks with `node tests/places.test.js`.
