@@ -8,7 +8,11 @@
   const servers = here => [
     ...REGIONS.filter(([, s, w, n, e]) => here.lat >= s && here.lat <= n && here.lon >= w && here.lon <= e).map(([path]) => `https://ovp.dresel.systems/${path}/interpreter`),
     'https://overpass.private.coffee/api/interpreter'];
-  const RADII = [1500, 7000, 30000]; // metres; widened only for a kind that has no result yet
+  // Metres to search for each kind; widened only for a kind that has no result yet. Places where you buy
+  // something are so common in cities that they start closer in, which keeps the answer small.
+  const STEPS = [{ free: 1500, buy: 600 }, { free: 7000, buy: 3000 }, { free: 30000, buy: 30000 }];
+  const FREE = '^(toilets|library)$', BUY = '^(bar|pub|biergarten|cafe|fast_food)$';
+  const TYPES = { library: 'Library', bar: 'Bar', pub: 'Pub', biergarten: 'Beer garden', cafe: 'Café', fast_food: 'Fast food' };
   const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
   function distance(a, b) {
@@ -51,28 +55,30 @@
   }
 
   // Turns one OpenStreetMap element into a place, or null if its restroom is known to be off limits.
+  // kind 'free' needs no purchase, 'buy' expects one. sure means the map says who may use the restroom.
   function toPlace(e, here, now) {
     const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
     if (lat == null || lon == null) return null;
     const toilet = t.amenity === 'toilets', access = toilet ? t.access : t['toilets:access'];
     if (/^(private|no|employees|residents|permit)$/.test(access || '')) return null;
-    if (!toilet && t.toilets === 'no') return null;
-    let kind = 'public', sure = true, note;
+    if (!toilet && (t.toilets === 'no' || t.takeaway === 'only' || /^(private|no|permit)$/.test(t.access || ''))) return null;
+    const library = t.amenity === 'library', open2all = /^(yes|public|permissive)$/.test(access || '');
+    let kind = 'free', sure = true, note;
     if (toilet) {
-      if (access === 'customers') { kind = 'bar'; note = 'Restroom here is for customers. Expect to buy something.'; }
-      else if (/^(yes|public|permissive)$/.test(access || '')) note = 'Open to the public.';
+      if (access === 'customers') { kind = 'buy'; note = 'Restroom here is for customers. Expect to buy something.'; }
+      else if (open2all) note = 'Open to the public.';
       else { sure = false; note = 'A restroom is mapped here, but not who may use it.'; }
-    } else {
-      kind = 'bar';
-      if (/^(yes|public|permissive)$/.test(access || '')) note = 'Restroom open to anyone, no purchase needed.';
-      else if (access === 'customers') note = 'Restroom is for customers. Buy a drink.';
-      else if (t.toilets === 'yes') { sure = false; note = 'Has a restroom.'; }
-      else { sure = false; note = ''; }
+    } else if (open2all) note = 'Restroom open to anyone, no purchase needed.';
+    else {
+      if (!library) kind = 'buy';
+      sure = access === 'customers';
+      note = library ? 'Libraries usually have a restroom. Ask at the desk.' : sure ? 'Restroom is for customers.' : t.toilets === 'yes' ? 'Has a restroom.' : '';
     }
     const fee = toilet ? t.fee : t['toilets:fee'], charge = toilet ? t.charge : t['toilets:charge'];
-    const type = toilet ? (kind === 'bar' ? 'Customer restroom' : 'Public restroom') : { bar: 'Bar', pub: 'Pub', biergarten: 'Beer garden' }[t.amenity] || 'Bar';
+    const type = toilet ? (kind === 'buy' ? 'Customer restroom' : 'Public restroom') : TYPES[t.amenity] || 'Bar';
+    const icon = toilet ? 'toilet' : library ? 'library' : /^(cafe|fast_food)$/.test(t.amenity) ? t.amenity : 'bar';
     return {
-      id: e.type + '/' + e.id, lat, lon, kind, sure, note, type, name: t.name || type,
+      id: e.type + '/' + e.id, lat, lon, kind, icon, sure, note, type, name: t.name || type,
       address: [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '),
       hours: t.opening_hours || '', open: isOpen(t.opening_hours, now),
       fee: fee === 'no' ? 'Free' : charge ? 'Costs ' + charge : fee && fee !== 'no' ? 'There is a fee' : '',
@@ -81,11 +87,9 @@
     };
   }
 
-  function buildQuery(here, radius, kinds) {
-    const at = `(around:${radius},${here.lat.toFixed(5)},${here.lon.toFixed(5)})`;
-    return '[out:json][timeout:20];(' +
-      (kinds.includes('public') ? `nwr${at}[amenity=toilets];` : '') +
-      (kinds.includes('bar') ? `nwr${at}[amenity~"^(bar|pub|biergarten)$"];` : '') + ');out center tags;';
+  function buildQuery(here, step, kinds) {
+    const part = (kind, tags) => kinds.includes(kind) ? `nwr(around:${step[kind]},${here.lat.toFixed(5)},${here.lon.toFixed(5)})[amenity~"${tags}"];` : '';
+    return '[out:json][timeout:20];(' + part('free', FREE) + part('buy', BUY) + ');out center tags;';
   }
 
   // An empty answer may only mean this server doesn't cover the area, so the next one is asked too.
@@ -110,10 +114,10 @@
 
   async function findPlaces(here, askFn = ask, now = new Date()) {
     const found = new Map();
-    let kinds = ['public', 'bar'];
-    for (const radius of RADII) {
+    let kinds = ['free', 'buy'];
+    for (const step of STEPS) {
       let elements;
-      try { elements = await askFn(buildQuery(here, radius, kinds), here); }
+      try { elements = await askFn(buildQuery(here, step, kinds), here); }
       catch (e) { if (found.size) break; throw e; }
       for (const e of elements) { const p = toPlace(e, here, now); if (p) found.set(p.id, p); }
       kinds = kinds.filter(k => ![...found.values()].some(p => p.kind === k && p.open !== false));
@@ -128,6 +132,21 @@
     return [...places].sort((a, b) => back(a) - back(b) || a.metres - b.metres);
   }
 
-  root.Places = { distance, isOpen, toPlace, buildQuery, findPlaces, rank, servers };
+  // Extra metres a place is "worth" for each thing the map doesn't confirm, so that a sure thing a little
+  // farther on beats a gamble next door.
+  const cost = (p, notes = {}) => p.metres + (p.open === true ? 0 : p.open === false ? 1e6 : p.icon === 'toilet' ? 100 : 300) +
+    (p.sure || notes[p.id] === 'yes' ? 0 : p.icon === 'library' ? 300 : 150) + (notes[p.id] === 'no' ? 2e6 : 0);
+
+  // The one place to send someone, and one backup of the other kind. No purchase wins unless it is over about
+  // 15 minutes on foot and buying something is less than half as far.
+  function pick(places, notes = {}) {
+    const best = kind => places.filter(p => p.kind === kind).sort((a, b) => cost(a, notes) - cost(b, notes))[0];
+    const free = best('free'), buy = best('buy');
+    if (!free || !buy) return [free || buy].filter(Boolean);
+    const bad = p => p.open === false || notes[p.id] === 'no';
+    return bad(free) && !bad(buy) || (!bad(buy) && free.metres > 900 && buy.metres < free.metres / 2) ? [buy, free] : [free, buy];
+  }
+
+  root.Places = { distance, isOpen, toPlace, buildQuery, findPlaces, rank, pick, servers };
   if (typeof module !== 'undefined') module.exports = root.Places;
 })(globalThis);
