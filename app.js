@@ -109,7 +109,7 @@
       }));
       if (group.length > shown[k]) list.append(button('show', () => { shown[k] += 15; drawList(visible()); }, `Show more (${group.length - shown[k]})`));
     }
-    const fine = el('p', 'fine', 'Most places haven’t recorded a restroom policy, so ask before you order. Walking times are estimates. Your location is sent to OpenStreetMap services to find places nearby, and your notes stay on this device. Place data © ');
+    const fine = el('p', 'fine', 'Most places haven’t recorded a restroom policy, so ask before you order. Walking times are estimates. Your location is sent to OpenStreetMap services to find places nearby, what you type in search is sent to komoot’s Photon to suggest places, and your notes and recent searches stay on this device. Place data © ');
     const a = el('a', '', 'OpenStreetMap contributors'); a.href = 'https://www.openstreetmap.org/copyright'; fine.append(a, '.');
     list.append(fine);
   }
@@ -273,9 +273,78 @@
     return { lat: +hits[0].lat, lon: +hits[0].lon, accuracy: 0 };
   }
 
+  // ---- suggestions as you type. Nominatim forbids this use, so they come from Photon, whose free server is
+  // for light use: wait for a pause, ask once per text, and reuse answers. Pressing Search works without it.
+  const PHOTON = 'https://photon.komoot.io/api';
+  const box = $('place'), list = $('hints'), asked = new Map();
+  let hints = [], hintsFor = null, lit = -1, wait, asking;
+
+  function toHint(f) {
+    const p = f.properties, [lon, lat] = f.geometry.coordinates, road = [p.housenumber, p.street].filter(Boolean).join(' ');
+    const name = p.name || road || p.city;
+    const sub = [...new Set([p.name && road, p.city || p.district || p.county, p.state, p.countrycode === navigator.language.slice(-2).toUpperCase() ? '' : p.country])].filter(x => x && x !== name).join(', ');
+    return name && { name, sub, lat, lon };
+  }
+
+  function showHints(items, text) {
+    hints = items; hintsFor = text; lit = -1; list.hidden = !items.length;
+    list.replaceChildren(...items.map((h, i) => {
+      const li = el('li', '', use(h.past ? 'past' : 'spot'), el('span', '', el('b', '', h.name), h.sub ? el('small', '', h.sub) : null));
+      li.id = 'hint' + i; li.setAttribute('role', 'option'); li.setAttribute('aria-selected', false);
+      li.addEventListener('click', () => take(h));
+      return li;
+    }));
+    box.setAttribute('aria-expanded', !list.hidden); box.removeAttribute('aria-activedescendant');
+  }
+  function closeHints() { clearTimeout(wait); asking?.abort(); showHints([], null); }
+
+  function take(h) {
+    box.value = h.name; closeHints(); box.blur();
+    const { name, sub, lat, lon } = h;
+    save('restroom-searches', [{ name, sub, lat, lon }, ...load('restroom-searches', []).filter(x => x.lat !== lat || x.lon !== lon)].slice(0, 3));
+    run(async () => ({ lat, lon, accuracy: 0 }));
+  }
+
+  function suggest() {
+    clearTimeout(wait); asking?.abort();
+    const text = box.value.trim(), key = text.toLowerCase();
+    if (!text) return showHints(load('restroom-searches', []).map(h => ({ ...h, past: true })), text);
+    if (asked.has(key)) return showHints(asked.get(key), text);
+    if (text.length < 3) return showHints([], text);
+    wait = setTimeout(async () => {
+      const ask = asking = new AbortController(), q = new URLSearchParams({ q: text, limit: 6 });
+      if (here) { q.set('lat', here.lat.toFixed(1)); q.set('lon', here.lon.toFixed(1)); } // roughly which city, not where they stand
+      try {
+        const r = await fetch(PHOTON + '?' + q, { signal: AbortSignal.any ? AbortSignal.any([ask.signal, AbortSignal.timeout(6000)]) : ask.signal });
+        if (!r.ok) throw 0;
+        const seen = new Set(), found = (await r.json()).features.map(toHint).filter(h => h && !seen.has(h.name + h.sub) && seen.add(h.name + h.sub)).slice(0, 5);
+        asked.set(key, found);
+        if (box.value.trim() === text && document.activeElement === box) showHints(found, text);
+      } catch { if (!ask.signal.aborted) showHints([], text); } // no suggestions; Search still works
+    }, 300);
+  }
+
+  box.addEventListener('input', suggest);
+  box.addEventListener('focus', () => { box.select(); if (!box.value.trim()) suggest(); });
+  box.addEventListener('blur', closeHints);
+  list.addEventListener('pointerdown', e => e.preventDefault()); // keep focus in the box until the tap lands
+  list.addEventListener('mousedown', e => e.preventDefault());
+  box.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && !list.hidden) { e.preventDefault(); e.stopPropagation(); closeHints(); return; }
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (!step || !hints.length) return;
+    e.preventDefault();
+    lit = (lit + step + hints.length + (lit < 0 && step < 0 ? 1 : 0)) % hints.length;
+    [...list.children].forEach((li, i) => { li.setAttribute('aria-selected', i === lit); if (i === lit) li.scrollIntoView({ block: 'nearest' }); });
+    box.setAttribute('aria-activedescendant', 'hint' + lit);
+  });
+
   $('find').addEventListener('click', () => run(locate));
   $('again').addEventListener('click', () => { $('place').value = ''; run(locate); });
-  $('search').addEventListener('submit', e => { e.preventDefault(); const t = $('place').value.trim(); if (t) { $('place').blur(); run(() => lookUp(t)); } });
+  $('search').addEventListener('submit', e => { e.preventDefault(); 
+    const t = box.value.trim(), h = hints[lit] || (t && hintsFor === t && hints[0]); // what is on top of the list is what Search means
+    if (h) take(h); else if (t) { box.blur(); run(() => lookUp(t)); }
+   });
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('walk').hidden) leave(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) askVisit(); });
   askVisit();

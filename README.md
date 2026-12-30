@@ -15,6 +15,6 @@ Color rules: blue is public, gold means you buy something, pink is for after a v
 
 Tapping Go shows a full-screen arrow when the person shared their location on a phone, and opens their maps app otherwise. The arrow uses the phone's compass, points in a straight line, and asks "Did you get in?" on arrival.
 
-Place lookups use ovp.dresel.systems, a free volunteer-run server with no uptime guarantee, with overpass.private.coffee as backup. Address search and street names use Nominatim, for light use only. The basemap uses OpenFreeMap, which is free with no key and no request limit, but has no uptime guarantee. Move to paid or self-hosted services before promoting the app widely.
+Place lookups use ovp.dresel.systems, a free volunteer-run server with no uptime guarantee, with overpass.private.coffee as backup. Address search and street names use Nominatim, and suggestions while typing use komoot's public Photon server (Nominatim forbids that use). Both are for light use only; Photon asks anyone with more than occasional searches to run their own copy, so change `PHOTON` in `app.js` before promoting the app. The basemap uses OpenFreeMap, which is free with no key and no request limit, but has no uptime guarantee. Move to paid or self-hosted services before promoting the app widely.
 
 Run the checks with `node tests/places.test.js`.
