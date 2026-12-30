@@ -3,10 +3,9 @@
   const el = (tag, cls, ...kids) => { const n = document.createElement(tag); if (cls) n.className = cls; n.append(...kids.filter(k => k != null)); return n; };
   const button = (cls, act, ...kids) => { const b = el('button', cls, ...kids); b.type = 'button'; b.addEventListener('click', act); return b; };
   const pic = html => { const t = document.createElement('template'); t.innerHTML = html; return t.content.firstChild; };
-  const mark = () => pic('<svg viewBox="0 0 88 88" aria-hidden="true"><use href="#mark"/></svg>');
   const use = id => pic(`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#${id}"/></svg>`);
   const logo = () => pic('<svg viewBox="0 0 88 88" aria-hidden="true"><use href="#logo"/></svg>');
-  const icon = p => p.icon === 'toilet' ? mark() : use(p.icon);
+  const icon = p => use(p.icon);
 
   const metric = !/-(US|LR|MM|GB)$/i.test(navigator.language);
   const far = m => { // [number, unit]
@@ -210,7 +209,7 @@
     quit = () => { navigator.geolocation.clearWatch(watch); for (const t of ['deviceorientation', 'deviceorientationabsolute']) removeEventListener(t, turned); lock?.release?.(); lock = 'gone'; };
 
     const x = button('', leave, use('close')); x.setAttribute('aria-label', 'Stop and go back to the map');
-    screen(p.kind, el('header', '', mark(), x), dial, el('div', 'ft', num, unit), el('h2', 'nm', title(p)), hint,
+    screen(p.kind, el('header', '', logo(), x), dial, el('div', 'ft', num, unit), el('h2', 'nm', title(p)), hint,
       el('div', 'pair', button('cta', () => arrive(p), 'I’m here'), button('cta', () => { leave(); openMaps(p); }, 'Open in Maps')));
     update();
   }
@@ -224,7 +223,7 @@
       if (here) { if (answer === 'no') chosen = null; draw(); fit(); }
       screen('pink', el('header'), el('div', 'done', logo(), el('h2', '', a), el('p', '', b)), el('div', '', button('cta', leave, 'Done')));
     };
-    screen('pink', el('header', '', mark()), el('div', 'done', el('h2', '', head), el('p', '', `Did you get in at ${v.name === 'Public restroom' ? 'the public restroom' : v.name}?`)),
+    screen('pink', el('header', '', logo()), el('div', 'done', el('h2', '', head), el('p', '', `Did you get in at ${v.name === 'Public restroom' ? 'the public restroom' : v.name}?`)),
       el('div', 'pair', button('cta', done('yes', 'Welcome to Dumperton.', 'Population: you.'), 'I got in'), button('cta', done('no', 'The council apologizes.', 'We’ll put that one last from now on.'), 'Turned away')), button('skip', leave, 'Skip'));
   }
 
