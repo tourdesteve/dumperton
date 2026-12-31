@@ -99,19 +99,13 @@
     nameStreet(p);
   }
 
-  // Ratings and photos from other visitors, and the way to add your own
+  // Ratings from other visitors, and the way to add your own
   function drawTown(p) {
     if (!sharing) return $('town').replaceChildren();
     const kids = [];
     if (p.rating) kids.push(el('p', 'rated', el('b', '', rated(p)), ` ${p.rating.count === 1 ? '1 rating' : p.rating.count + ' ratings'}`));
-    if (p.photos?.length) kids.push(el('div', 'pics', ...p.photos.map((id, i) => {
-      const img = el('img'); img.src = '/api/photo/' + id; img.alt = ''; img.loading = 'lazy';
-      const b = button('', () => showPhoto(p, id), img); b.setAttribute('aria-label', `Photo ${i + 1} of ${title(p)}`); return b;
-    })));
-    kids.push(button('show', () => review({ id: p.id, name: title(p) }, 'How was it?', title(p)), sharing.photos ? 'Rate it, report a code or add a photo' : 'Rate it or report a code'));
-    // Redrawn every minute, so leave it alone when nothing changed: photos would flicker and lose their place
-    const now = JSON.stringify([p.id, title(p), p.rating, p.photos, sharing]);
-    if (now !== drawTown.last || !$('town').childElementCount) { drawTown.last = now; $('town').replaceChildren(...kids); }
+    kids.push(button('show', () => review({ id: p.id, name: title(p) }, 'How was it?', title(p)), 'Rate it or report a code'));
+    $('town').replaceChildren(...kids);
   }
 
   // Most public restrooms have no name, so the chosen one borrows its street's.
@@ -145,7 +139,7 @@
       }));
       if (group.length > shown[k]) list.append(button('show', () => { shown[k] += 15; drawList(visible()); }, `Show more (${group.length - shown[k]})`));
     }
-    const fine = el('p', 'fine', 'Most places haven’t recorded a restroom policy, so ask before you order. Hours come from the map and may differ on holidays. Walking times are estimates. Your location is sent to OpenStreetMap services to find places nearby, and recent searches and where you got in stay on this device. Ratings, code reports and photos you send are shared with everyone, without your name. City names from GeoNames. Place data © ');
+    const fine = el('p', 'fine', 'Most places haven’t recorded a restroom policy, so ask before you order. Hours come from the map and may differ on holidays. Walking times are estimates. Your location is sent to OpenStreetMap services to find places nearby, and recent searches and where you got in stay on this device. Ratings and code reports you send are shared with everyone, without your name. City names from GeoNames. Place data © ');
     const a = el('a', '', 'OpenStreetMap contributors'); a.href = 'https://www.openstreetmap.org/copyright'; fine.append(a, '.');
     list.append(fine);
   }
@@ -232,7 +226,7 @@
   function openMaps(p) { save('restroom-visit', { id: p.id, name: title(p), at: Date.now() }); window.open(mapsLink(p), '_blank', 'noopener'); }
   function setOff(p) { if (here.live && touch.matches && !tooFar(p)) walk(p); else openMaps(p); }
 
-  function screen(cls, ...kids) { const w = $('walk'); w.className = cls; w.setAttribute('aria-label', { viewer: 'Photo', free: 'Walking to a restroom', buy: 'Walking to a restroom' }[cls] || 'How it went'); w.replaceChildren(...kids); w.hidden = false; w.querySelector('.cta')?.focus({ preventScroll: true }); }
+  function screen(cls, ...kids) { const w = $('walk'); w.className = cls; w.setAttribute('aria-label', { free: 'Walking to a restroom', buy: 'Walking to a restroom' }[cls] || 'How it went'); w.replaceChildren(...kids); w.hidden = false; w.querySelector('.cta')?.focus({ preventScroll: true }); }
   function leave() { quit?.(); quit = null; $('walk').hidden = true; }
 
   const POINTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
@@ -285,13 +279,12 @@
       el('div', 'pair', button('cta', done('yes', 'Welcome to Dumperton.', 'Population: you.'), 'I got in'), button('cta', done('no', 'The council apologizes.', 'We’ll put that one last from now on.'), 'Turned away')), button('skip', leave, 'Skip'));
   }
 
-  // ---- what visitors share. Null until the server answers, so a copy of the app without one simply leaves this out.
-  let sharing = null;
+  // ---- what visitors share. False until the server answers, so a copy of the app without one simply leaves this out.
+  let sharing = false;
   const mine = load('restroom-mine', {}); // what this device sent, to show it as chosen
   const device = () => { let d = load('restroom-device'); if (!d) save('restroom-device', d = crypto.randomUUID()); return d; };
   async function send(path, body) {
-    const photo = body instanceof Blob;
-    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': photo ? 'image/jpeg' : 'application/json' }, body: photo ? body : JSON.stringify(body), signal: AbortSignal.timeout(photo ? 60000 : 10000) });
+    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
     const j = await r.json();
     if (!r.ok) throw friendly(j.error);
     return j;
@@ -301,7 +294,7 @@
   async function listen(list) {
     try {
       const j = await send('notes', { ids: list.slice(0, 5000).map(p => p.id) });
-      sharing = { photos: j.photos };
+      sharing = true;
       for (const p of list) Places.hear(p, j.places[p.id]);
       return true;
     } catch { return false; }
@@ -329,47 +322,8 @@
     const x = button('', leave, use('close')); x.setAttribute('aria-label', 'Close');
     screen('pink review', el('header', '', logo(), x), el('h2', 'big', head), line,
       group('Rating', 'rates', ...rates), el('h3', '', 'Did it need a code?'), group('Did it need a code?', 'pair', ...codes),
-      sharing.photos ? addPhoto(v, note) : null, el('div', 'foot', note, button('cta', leave, 'Done')));
+      el('div', 'foot', note, button('cta', leave, 'Done')));
     $('walk').scrollTop = 0;
-  }
-
-  function addPhoto(v, note) {
-    const input = el('input'), label = el('label', 'opt photo', 'Add a photo', input); input.type = 'file'; input.accept = 'image/*';
-    input.addEventListener('change', async () => {
-      const file = input.files[0]; if (!file) return;
-      input.disabled = true; note.textContent = 'Sending your photo…';
-      try {
-        await send(`photo?${new URLSearchParams({ place: v.id, name: v.name })}`, await shrink(file));
-        note.textContent = 'Thanks. It shows up once it’s been checked.';
-      } catch (e) { note.textContent = e.friendly || 'That photo didn’t send. Check your connection and try again.'; }
-      input.disabled = false; input.value = '';
-    });
-    return el('div', '', label, el('p', 'hush', 'Empty rooms only: no people, please. Photos are checked before anyone sees them.'));
-  }
-
-  // Redrawing the photo makes it small and leaves out the hidden details phones add, such as where it was taken.
-  async function shrink(file) {
-    const url = URL.createObjectURL(file), img = new Image();
-    try { img.src = url; await img.decode(); } catch { throw friendly('That photo can’t be read. Try another one.'); } finally { URL.revokeObjectURL(url); }
-    for (const [side, quality] of [[1280, 0.75], [1000, 0.6], [800, 0.5]]) {
-      const k = Math.min(1, side / Math.max(img.naturalWidth, img.naturalHeight)), c = el('canvas');
-      c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', quality));
-      if (blob && blob.size < 600000) return blob;
-    }
-    throw friendly('That photo is too big. Try another one.');
-  }
-
-  function showPhoto(p, id) {
-    const img = el('img'); img.src = '/api/photo/' + id; img.alt = `Visitor photo of ${title(p)}`;
-    const x = button('', leave, use('close')); x.setAttribute('aria-label', 'Close');
-    const flag = button('skip', async () => {
-      flag.disabled = true;
-      try { await send('flag', { id }); p.photos = p.photos.filter(i => i !== id); drawTop(); flag.textContent = 'Thanks. We’ll take another look.'; }
-      catch (e) { flag.disabled = false; flag.textContent = e.friendly || 'That didn’t send. Tap to try again.'; }
-    }, 'Report this photo');
-    screen('viewer', el('header', '', el('b', '', title(p)), x), img, flag);
   }
 
   // After someone sets off in their maps app, ask how it went the next time they look at this one.

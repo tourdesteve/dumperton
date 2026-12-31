@@ -6,8 +6,7 @@ Static files, no build step and no keys, plus one small server function for what
 
 - `places.js`: map lookups, opening hours, and what is known about each place
 - `app.js`, `style.css`, `index.html`: the page
-- `functions/api/[[path]].js`: stores and serves code reports, ratings and photos
-- `review.html`: the private page for approving photos, at `/review`
+- `functions/api/[[path]].js`: stores and serves code reports and ratings
 - `mapstyle.js`: the look of the basemap, light and dark
 - `cities.js`: cities for search suggestions, as name, state, country, latitude and longitude, biggest first. From [GeoNames](https://www.geonames.org) (CC BY 4.0) through the `all-the-cities` package
 - `vendor/`: MapLibre GL JS 5.24.1 and @photostructure/tz-lookup 11.8.0 (public domain, CC0)
@@ -26,16 +25,15 @@ Place lookups use ovp.dresel.systems, a free volunteer-run server with no uptime
 
 ## What visitors share
 
-After a visit, or from a place's details, anyone can rate the restroom, say whether it needed a code that comes with a purchase, and add a photo. No accounts: each device gets a random code of its own, counts once per place, and can change its answer. Most code reports from the last year win, and a place that needs one stops counting as free. Photos are shrunk on the phone, which also removes the location phones hide in them, and nobody sees one until it is approved at `/review`. A reported photo is hidden until it is checked again.
+After a visit, or from a place's details, anyone can rate the restroom and say whether it needed a code that comes with a purchase. No accounts: each device gets a random code of its own, counts once per place, and can change its answer. Most code reports from the last year win, and a place that needs one stops counting as free.
 
 It runs on Cloudflare's free plan, which stops accepting more when a limit is reached and never charges. Without the setup below, the app leaves these features out and otherwise works the same. In the Cloudflare dashboard:
 
 1. **Storage & databases > D1**: create a database, any name.
 2. **Workers & Pages > dumperton > Settings > Bindings**: add a D1 database binding named `DB`.
-3. **Variables and Secrets**, same page: add a secret named `ADMIN_KEY`, a long password of your choice for `/review`. Photos stay off without it.
-4. Redeploy. Do 2 and 3 for both Production and Preview; test versions use the same database but keep their entries apart.
+3. Redeploy. Do step 2 for both Production and Preview; test versions use the same database but keep their entries apart.
 
-The tables are made on first use. To try it on a computer, run this in the folder: `npx wrangler pages dev . --d1 DB=test --binding ADMIN_KEY=test`.
+The tables are made on first use. To try it on a computer, run this in the folder: `npx wrangler pages dev . --d1 DB=test`.
 
 ## Before every commit
 

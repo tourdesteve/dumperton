@@ -202,12 +202,11 @@
   };
 
   // Adds what visitors shared about a place: code, whether you must buy something to get in; rating, the most
-  // common one and how many people rated it; photos. Somewhere that needs a purchase stops counting as free.
+  // common one and how many people rated it. Somewhere that needs a purchase stops counting as free.
   function hear(p, said = {}) {
     const c = said.code, votes = Object.keys(RATINGS).map(k => [k, said.ratings?.[k] || 0]), all = votes.reduce((n, v) => n + v[1], 0);
     p.code = !c ? null : c.yes === c.no ? c.last === 'yes' : c.yes > c.no;
     p.rating = all ? { key: votes.reduce((a, b) => b[1] > a[1] ? b : a)[0], count: all } : null;
-    p.photos = said.photos || [];
     p.mapKind ??= p.kind; p.kind = p.code ? 'buy' : p.mapKind;
     return p;
   }
