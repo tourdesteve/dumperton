@@ -43,6 +43,15 @@
     if (until === Infinity) return ['open', 'Open', '24 hours'];
     return until - now < Math.max(45, mins(p.metres) + 10) * 6e4 ? ['soon', 'Closes soon', `at ${clock(until)}`] : ['open', 'Open', `until ${clock(until)}`];
   }
+  // Opens the business in Google Maps. With a full address that is Google's documented link; without one, a search
+  // for the name centered on the spot. A restroom with no name of its own can't be looked up.
+  function google(p, text) {
+    if (p.name === p.type) return null;
+    const q = encodeURIComponent, a = el('a', 'google', text); a.target = '_blank'; a.rel = 'noopener';
+    a.href = p.address && p.town ? `https://www.google.com/maps/search/?api=1&query=${q([p.name, p.address, p.town].join(', '))}` : `https://www.google.com/maps/search/${q(p.name)}/@${p.lat},${p.lon},18z`;
+    a.setAttribute('aria-label', `Check hours for ${p.name} on Google Maps`);
+    return a;
+  }
   const status = p => { const [look, label, rest] = hours(p); return el('span', 'st ' + look, el('b', '', label), rest ? ' ' + rest : ''); };
   const deal = p => p.kind === 'free' ? (p.fee && p.fee !== 'Free' ? p.fee : p.icon === 'toilet' ? (p.fee || (p.sure ? 'Public' : 'Access not listed')) : p.icon === 'library' ? 'Library' : p.sure ? 'No purchase needed' : 'Has a restroom')
     : { cafe: 'Buy a coffee', fast_food: 'Buy a bite', bar: 'Buy a drink', restaurant: 'Restaurant', fuel: 'Gas station' }[p.icon] || (plain(p) ? 'For customers' : p.type);
@@ -82,8 +91,9 @@
     const h = el('h2', '', title(p));
     const line = [!tooFar(p) && far(p.metres).join(' '), deal(p), !plain(p) && street(p)].filter(Boolean).join(', ');
     const go = button('go ' + (p.open === false ? 'shut' : p.kind), () => setOff(p), use('go'), time(p)); go.setAttribute('aria-label', `Go to ${title(p)}, ${time(p)}${tooFar(p) ? '' : ' walk'}`);
-    top.replaceChildren(el('div', '', h, el('p', '', line), el('p', '', status(p))), go);
+    top.replaceChildren(el('div', '', h, el('p', '', line), el('p', '', status(p), p.open == null ? google(p, 'Check Google') : null)), go);
     $('details').textContent = [p.note, accessible(p) && 'Wheelchair accessible.', p.wheelchair === 'no' && 'Not wheelchair accessible.', p.baby && 'Has a changing table.', notes[p.id] === 'yes' && 'You got in here before.', notes[p.id] === 'no' && 'You were turned away here before.'].filter(Boolean).join(' ');
+    const g = p.open != null && google(p, 'Check hours on Google'); if (g) $('details').append(el('span', '', g));
     nameStreet(p);
   }
 

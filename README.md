@@ -14,7 +14,7 @@ How the one answer is chosen: `pick` in `places.js` adds distance for anything t
 
 What it looks for: restrooms and libraries, then bars, cafés, fast food, restaurants, gas stations, supermarkets, department stores and malls, plus anything else the map says has a restroom. A quick first look finds an answer; a second, wider one fills in the rest. **Search this area** does the same wherever the map is moved to. If a place is missing, check whether it is on [OpenStreetMap](https://www.openstreetmap.org): anyone can add it there.
 
-Open or closed: always one of Open, Closes soon, Closed, or Hours not listed. Hours the code can't read count as not listed, never as a guess. Holiday hours are not checked. For a search far from the device, `vendor/tz-lookup.js` gives the local time.
+Open or closed: always one of Open, Closes soon, Closed, or Hours not listed. Hours the code can't read count as not listed, never as a guess. Holiday hours are not checked. Named places link to Google Maps, where the person can check the hours; nothing is read from Google. For a search far from the device, `vendor/tz-lookup.js` gives the local time.
 
 Color rules: blue is public, gold means you buy something, pink is for after a visit. Jokes come before or after a search, never during one.
 

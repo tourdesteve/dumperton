@@ -118,6 +118,7 @@
     return {
       id: e.type + '/' + e.id, lat, lon, kind, icon, sure, note, type, name: t.name || type,
       address: [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '),
+      town: [t['addr:city'], t['addr:state'], t['addr:postcode']].filter(Boolean).join(' '),
       hours: t.opening_hours || '', open: isOpen(t.opening_hours, now),
       fee: fee === 'no' ? 'Free' : charge ? 'Costs ' + charge : fee && fee !== 'no' ? 'There is a fee' : '',
       wheelchair: (toilet ? t.wheelchair : t['toilets:wheelchair']) || '',
