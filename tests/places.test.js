@@ -22,6 +22,11 @@ a.equal(ids([p('a','buy',60,{sure:false}),p('b','buy',85,{sure:false,open:true})
 a.equal(ids([p('a','free',2000),p('b','buy',300)]),'b,a');a.equal(ids([p('a','free',100,{open:false}),p('b','buy',300)]),'b,a');
 a.equal(ids([p('a','free',100),p('b','free',200)],{a:'no'}),'b');a.equal(ids([p('a','free',100),p('b','buy',200)],{a:'no'}),'b,a');a.equal(ids([]),'');
 a(Math.abs(mk({amenity:'bar'}).metres-852)<3);
+// what visitors share: most reports win, the latest breaks a tie, and needing a purchase means it isn't free
+const hr=(said,kind='free')=>P.hear(p('a',kind,100),said);
+a.equal(hr({code:{yes:1,no:0,last:'yes'}}).kind,'buy');a.equal(hr({code:{yes:1,no:2,last:'yes'}}).code,false);a.equal(hr({code:{yes:1,no:1,last:'no'}}).kind,'free');a.equal(hr().code,null);a.equal(hr({code:{yes:0,no:1,last:'no'}},'buy').kind,'buy');
+const back=hr({code:{yes:1,no:0,last:'yes'}});P.hear(back,{code:{yes:1,no:2,last:'no'}});a.equal(back.kind,'free');
+a.deepEqual(hr({ratings:{hover:2,throne:1}}).rating,{key:'hover',count:3});a.equal(hr().rating,null);
 (async()=>{const q=[];const r=await P.findPlaces(h,n,async s=>{q.push(s);return q.length==1?[{type:'node',id:1,lat:40,lon:-75,tags:{amenity:'bar'}}]:[{type:'way',id:2,center:{lat:40.02,lon:-75},tags:{amenity:'toilets'}}]});
 a.equal(q.length,2);a(!q[1].includes('biergarten'));a.equal(r.length,2);
 await a.rejects(P.findPlaces(h,n,async()=>{throw new Error('x')}));console.log('ok',q[0])})();

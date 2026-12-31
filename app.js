@@ -53,10 +53,11 @@
     return a;
   }
   const status = p => { const [look, label, rest] = hours(p); return el('span', 'st ' + look, el('b', '', label), rest ? ' ' + rest : ''); };
-  const deal = p => p.kind === 'free' ? (p.fee && p.fee !== 'Free' ? p.fee : p.icon === 'toilet' ? (p.fee || (p.sure ? 'Public' : 'Access not listed')) : p.icon === 'library' ? 'Library' : p.sure ? 'No purchase needed' : 'Has a restroom')
+  const deal = p => p.code ? 'Code with purchase' : p.kind === 'free' ? (p.fee && p.fee !== 'Free' ? p.fee : p.icon === 'toilet' ? (p.fee || (p.sure ? 'Public' : 'Access not listed')) : p.icon === 'library' ? 'Library' : p.sure ? 'No purchase needed' : 'Has a restroom')
     : { cafe: 'Buy a coffee', fast_food: 'Buy a bite', bar: 'Buy a drink', restaurant: 'Restaurant', fuel: 'Gas station' }[p.icon] || (plain(p) ? 'For customers' : p.type);
   const plain = p => p.name === p.type; // the map gives it no name of its own
   const street = p => p.address || p.street || '';
+  const rated = p => p.rating && `${Places.RATINGS[p.rating.key][0]} ${Places.RATINGS[p.rating.key][1]}`;
   const title = p => plain(p) && street(p) ? `${street(p)} restroom` : p.name;
 
   // ---- which places
@@ -86,15 +87,25 @@
     const p = chosen, top = $('top');
     if (!p) {
       top.replaceChildren(el('div', '', el('h2', '', places.length ? 'Nothing matches' : 'No facilities nearby'), el('p', '', places.length ? 'Try fewer filters.' : 'The council apologizes. Search for a town.')));
-      $('details').textContent = ''; return;
+      $('details').textContent = ''; $('town').replaceChildren(); return;
     }
     const h = el('h2', '', title(p));
     const line = [!tooFar(p) && far(p.metres).join(' '), deal(p), !plain(p) && street(p)].filter(Boolean).join(', ');
     const go = button('go ' + (p.open === false ? 'shut' : p.kind), () => setOff(p), use('go'), time(p)); go.setAttribute('aria-label', `Go to ${title(p)}, ${time(p)}${tooFar(p) ? '' : ' walk'}`);
     top.replaceChildren(el('div', '', h, el('p', '', line), el('p', '', status(p), p.open == null ? google(p, 'Check Google') : null)), go);
-    $('details').textContent = [p.note, accessible(p) && 'Wheelchair accessible.', p.wheelchair === 'no' && 'Not wheelchair accessible.', p.baby && 'Has a changing table.', notes[p.id] === 'yes' && 'You got in here before.', notes[p.id] === 'no' && 'You were turned away here before.'].filter(Boolean).join(' ');
+    $('details').textContent = [p.code ? 'Visitors say you need a code, and you get it by buying something.' : p.code === false ? 'Visitors say no code is needed.' : '', p.code && p.mapKind === 'free' ? '' : p.note, accessible(p) && 'Wheelchair accessible.', p.wheelchair === 'no' && 'Not wheelchair accessible.', p.baby && 'Has a changing table.', notes[p.id] === 'yes' && 'You got in here before.', notes[p.id] === 'no' && 'You were turned away here before.'].filter(Boolean).join(' ');
     const g = p.open != null && google(p, 'Check hours on Google'); if (g) $('details').append(el('span', '', g));
+    drawTown(p);
     nameStreet(p);
+  }
+
+  // Ratings from other visitors, and the way to add your own
+  function drawTown(p) {
+    if (!sharing) return $('town').replaceChildren();
+    const kids = [];
+    if (p.rating) kids.push(el('p', 'rated', el('b', '', rated(p)), ` ${p.rating.count === 1 ? '1 rating' : p.rating.count + ' ratings'}`));
+    kids.push(button('show', () => review({ id: p.id, name: title(p) }, 'How was it?', title(p)), 'Rate it or report a code'));
+    $('town').replaceChildren(...kids);
   }
 
   // Most public restrooms have no name, so the chosen one borrows its street's.
@@ -122,13 +133,13 @@
       if (lead) { group.splice(group.indexOf(lead), 1); group.unshift(lead); }
       if (!group.length) continue;
       list.append(el('h3', '', head), ...group.slice(0, shown[k]).map(p => {
-        const row = button('row ' + p.kind, () => choose(p), el('em', '', icon(p)), el('span', '', el('b', '', title(p)), el('small', '', deal(p)), status(p)), el('strong', '', time(p)));
+        const row = button('row ' + p.kind, () => choose(p), el('em', '', icon(p)), el('span', '', el('b', '', title(p)), el('small', '', deal(p)), p.rating ? el('small', '', rated(p)) : null, status(p)), el('strong', '', time(p)));
         if (p === chosen) row.setAttribute('aria-current', 'true');
         return row;
       }));
       if (group.length > shown[k]) list.append(button('show', () => { shown[k] += 15; drawList(visible()); }, `Show more (${group.length - shown[k]})`));
     }
-    const fine = el('p', 'fine', 'Most places haven’t recorded a restroom policy, so ask before you order. Hours come from the map and may differ on holidays. Walking times are estimates. Your location is sent to OpenStreetMap services to find places nearby, and your notes and recent searches stay on this device. City names from GeoNames. Place data © ');
+    const fine = el('p', 'fine', 'Most places haven’t recorded a restroom policy, so ask before you order. Hours come from the map and may differ on holidays. Walking times are estimates. Your location is sent to OpenStreetMap services to find places nearby, and recent searches and where you got in stay on this device. Ratings and code reports you send are shared with everyone, without your name. City names from GeoNames. Place data © ');
     const a = el('a', '', 'OpenStreetMap contributors'); a.href = 'https://www.openstreetmap.org/copyright'; fine.append(a, '.');
     list.append(fine);
   }
@@ -215,7 +226,7 @@
   function openMaps(p) { save('restroom-visit', { id: p.id, name: title(p), at: Date.now() }); window.open(mapsLink(p), '_blank', 'noopener'); }
   function setOff(p) { if (here.live && touch.matches && !tooFar(p)) walk(p); else openMaps(p); }
 
-  function screen(cls, ...kids) { const w = $('walk'); w.className = cls; w.replaceChildren(...kids); w.hidden = false; w.querySelector('.cta')?.focus({ preventScroll: true }); }
+  function screen(cls, ...kids) { const w = $('walk'); w.className = cls; w.setAttribute('aria-label', { free: 'Walking to a restroom', buy: 'Walking to a restroom' }[cls] || 'How it went'); w.replaceChildren(...kids); w.hidden = false; w.querySelector('.cta')?.focus({ preventScroll: true }); }
   function leave() { quit?.(); quit = null; $('walk').hidden = true; }
 
   const POINTS = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
@@ -261,10 +272,58 @@
     const done = (answer, a, b) => () => {
       notes[v.id] = answer; save('restroom-notes', notes);
       if (here) { if (answer === 'no') chosen = null; draw(); fit(); }
+      if (sharing) return review(v, a, b);
       screen('pink', el('header'), el('div', 'done', logo(), el('h2', '', a), el('p', '', b)), el('div', '', button('cta', leave, 'Done')));
     };
     screen('pink', el('header', '', logo()), el('div', 'done', el('h2', '', head), el('p', '', `Did you get in at ${v.name === 'Public restroom' ? 'the public restroom' : v.name}?`)),
       el('div', 'pair', button('cta', done('yes', 'Welcome to Dumperton.', 'Population: you.'), 'I got in'), button('cta', done('no', 'The council apologizes.', 'We’ll put that one last from now on.'), 'Turned away')), button('skip', leave, 'Skip'));
+  }
+
+  // ---- what visitors share. False until the server answers, so a copy of the app without one simply leaves this out.
+  let sharing = false;
+  const mine = load('restroom-mine', {}); // what this device sent, to show it as chosen
+  const device = () => { let d = load('restroom-device'); if (!d) save('restroom-device', d = crypto.randomUUID()); return d; };
+  async function send(path, body) {
+    const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
+    const j = await r.json();
+    if (!r.ok) throw friendly(j.error);
+    return j;
+  }
+
+  // Asks what people said about these places. Never fails: the app works the same without it.
+  async function listen(list) {
+    try {
+      const j = await send('notes', { ids: list.slice(0, 5000).map(p => p.id) });
+      sharing = true;
+      for (const p of list) Places.hear(p, j.places[p.id]);
+      return true;
+    } catch { return false; }
+  }
+  const heard = list => listen(list).then(ok => { if (ok && list.some(p => places.includes(p))) draw(); });
+
+  function review(v, head, sub) {
+    const yours = mine[v.id] ??= {}, line = el('p', '', sub), note = el('p', 'told'); note.setAttribute('role', 'status');
+    const pick = (kind, value, thanks, ...kids) => {
+      const b = button('opt', async () => {
+        const before = yours[kind]; yours[kind] = value; mark(); note.textContent = thanks;
+        try {
+          const j = await send('report', { place: v.id, device: device(), kind, value });
+          save('restroom-mine', mine);
+          const p = places.find(p => p.id === v.id); if (p) { Places.hear(p, j.places[v.id]); draw(); }
+        } catch (e) { yours[kind] = before; mark(); note.textContent = e.friendly || 'That didn’t send. Check your connection and try again.'; }
+      }, ...kids);
+      b.is = () => yours[kind] === value; return b;
+    };
+    const rates = Object.entries(Places.RATINGS).map(([k, [face, name, thanks]]) => { const i = el('i', '', face); i.setAttribute('aria-hidden', 'true'); return pick('rating', k, thanks, i, name); });
+    const codes = [pick('code', 'yes', 'Noted. The town has been warned.', 'Yes, had to buy something'), pick('code', 'no', 'Noted. Freedom.', 'No code')];
+    const mark = () => { for (const b of [...rates, ...codes]) b.setAttribute('aria-pressed', b.is()); };
+    mark();
+    const group = (label, cls, ...kids) => { const g = el('div', cls, ...kids); g.setAttribute('role', 'group'); g.setAttribute('aria-label', label); return g; };
+    const x = button('', leave, use('close')); x.setAttribute('aria-label', 'Close');
+    screen('pink review', el('header', '', logo(), x), el('h2', 'big', head), line,
+      group('Rating', 'rates', ...rates), el('h3', '', 'Did it need a code?'), group('Did it need a code?', 'pair', ...codes),
+      el('div', 'foot', note, button('cta', leave, 'Done')));
+    $('walk').scrollTop = 0;
   }
 
   // After someone sets off in their maps app, ask how it went the next time they look at this one.
@@ -289,6 +348,7 @@
     looked.push({ lat: at.lat, lon: at.lon });
     const have = new Set(places.map(p => p.id)), fresh = found.filter(p => !have.has(p.id));
     fresh.forEach(p => { p.zone = zone; }); places.push(...fresh);
+    if (fresh.length) heard(fresh);
     if (fresh.length) { drawList(visible()); drawPins(); if (!chosen) draw(); }
     return fresh.length;
   }
@@ -321,6 +381,9 @@
       say('Looking nearby…');
       const zone = await zoneAt(at), found = await Places.findPlaces(at, wall(zone));
       found.forEach(p => { p.zone = zone; });
+      const asked = listen(found); // a code changes which place is best, so wait for that, but only briefly
+      await Promise.race([asked, new Promise(ok => setTimeout(ok, 1500))]);
+      asked.then(ok => { if (ok && places === found) draw(); });
       here = at; places = found; looked = []; $('area').hidden = true; shown = { ...FEW }; chosen = null;
       document.body.classList.remove('home'); $('start').hidden = true; sheet.hidden = false;
       document.querySelector('meta[name=theme-color]')?.remove();
@@ -372,7 +435,7 @@
       const from = here, zone = places[0]?.zone, found = await Places.findNamed(text, from, wall(zone));
       if (!found.length || here !== from) return false;
       const old = new Map(places.map(p => [p.id, p])), fresh = found.filter(p => !old.has(p.id));
-      fresh.forEach(p => { p.zone = zone; }); places.push(...fresh);
+      fresh.forEach(p => { p.zone = zone; }); places.push(...fresh); heard(fresh);
       show = 'all'; wheel = openNow = false; box.value = ''; say('');
       choose(old.get(found[0].id) || found[0]);
       return true;
@@ -468,5 +531,6 @@
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('walk').hidden) leave(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) askVisit(); });
   askVisit();
+  listen([]); // is sharing on? Known early, for someone coming straight back from a visit
   navigator.permissions?.query({ name: 'geolocation' }).then(p => { if (p.state === 'granted') run(locate); }).catch(() => {});
 }
