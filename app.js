@@ -92,7 +92,7 @@
     const h = el('h2', '', title(p));
     const line = [!tooFar(p) && far(p.metres).join(' '), deal(p), !plain(p) && street(p)].filter(Boolean).join(', ');
     const go = button('go ' + (p.open === false ? 'shut' : p.kind), () => setOff(p), use('go'), time(p)); go.setAttribute('aria-label', `Go to ${title(p)}, ${time(p)}${tooFar(p) ? '' : ' walk'}`);
-    top.replaceChildren(el('div', '', h, el('p', '', line), el('p', '', status(p), p.open == null ? google(p, 'Check Google') : null), sample ? el('p', '', 'Test version: made-up ratings and codes') : null), go);
+    top.replaceChildren(el('div', '', h, el('p', '', line), el('p', '', status(p), p.open == null ? google(p, 'Check Google') : null), sample ? el('p', '', 'Test version, made-up ratings') : null), go);
     $('details').textContent = [p.code ? 'Visitors say you need a code, and you get it by buying something.' : p.code === false ? 'Visitors say no code is needed.' : '', p.code && p.mapKind === 'free' ? '' : p.note, accessible(p) && 'Wheelchair accessible.', p.wheelchair === 'no' && 'Not wheelchair accessible.', p.baby && 'Has a changing table.', notes[p.id] === 'yes' && 'You got in here before.', notes[p.id] === 'no' && 'You were turned away here before.'].filter(Boolean).join(' ');
     const g = p.open != null && google(p, 'Check hours on Google'); if (g) $('details').append(el('span', '', g));
     drawTown(p);
