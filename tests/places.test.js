@@ -5,9 +5,18 @@ const T=[['24/7','2026-12-23T03:00',true],['Mo-Fr 08:00-18:00','2026-12-23T09:00
 ['Fr-Mo 10:00-12:00','2026-12-27T11:00',true],['Mo-Su 09:00-17:00; We off','2026-12-23T11:00',false],['Mo-Sa 09:00-12:00,13:00-17:00; PH off','2026-12-23T12:30',false],
 ['sunrise-sunset','2026-12-23T12:00',null],['Mo-Fr 10:00+','2026-12-23T12:00',null],['Apr-Oct 08:00-20:00','2026-12-23T12:00',null],['Mo-Fr 10:00-12:00, Sa 09:00-11:00','2026-12-23T11:00',true],['Mo-We 16:00-24:00, Th 16:00-01:00, Fr,Sa 14:00-02:00, Su 14:00-24:00','2026-12-27T01:00',true],['Tu-Th 16:00-01:00+, Fr 16:00-03:00','2026-12-23T17:00',null],['10:00-20:00','2026-12-23T11:00',true],[undefined,'2026-12-23T11:00',null]];
 for(const [s,t,w] of T)a.strictEqual(P.isOpen(s,d(t)),w,s+' '+t);
+const u=(s,t)=>{const x=P.openUntil(s,d(t));return x instanceof Date?x.getDate()+' '+x.getHours()+':'+x.getMinutes():x};
+a.equal(u('Mo-Fr 08:00-16:00','2026-12-23T14:07'),'23 16:0');a.equal(u('Mo-Su 16:00-02:00','2026-12-23T23:00'),'24 2:0');a.equal(u('24/7','2026-12-23T23:00'),Infinity);a.equal(u('Mo-Fr 08:00-16:00','2026-12-23T17:00'),null);
+for(const[la,lo,w]of[[1,0,0],[0,1,90],[-1,0,180],[0,-1,270]])a.equal(Math.round(P.bearing({lat:0,lon:0},{lat:la,lon:lo})),w);
 const h={lat:40,lon:-75},n=new Date(),mk=tags=>P.toPlace({type:'node',id:1,lat:40,lon:-75.01,tags},h,n);
 a.equal(mk({amenity:'toilets',access:'private'}),null);a.equal(mk({amenity:'bar',toilets:'no'}),null);
-a.equal(mk({amenity:'bar'}).sure,false);a.equal(mk({amenity:'pub','toilets:access':'customers'}).sure,true);a.equal(mk({amenity:'toilets',access:'customers'}).kind,'bar');
+a.equal(mk({amenity:'bar'}).sure,false);a.equal(mk({amenity:'pub','toilets:access':'customers'}).sure,true);a.equal(mk({amenity:'toilets',access:'customers'}).kind,'buy');
+a.equal(mk({amenity:'library'}).kind,'free');a.equal(mk({amenity:'cafe'}).kind,'buy');a.equal(mk({amenity:'fast_food',takeaway:'only'}),null);a.equal(mk({amenity:'pub','toilets:access':'yes'}).kind,'free');
+// one answer: a sure thing a little farther beats a gamble; bars never beat a public one nearby
+const p=(id,kind,metres,o={})=>({id,kind,metres,icon:kind=='free'?'toilet':'bar',sure:true,open:null,...o}),ids=(l,n)=>P.pick(l,n).map(x=>x.id).join();
+a.equal(ids([p('a','buy',60,{sure:false}),p('b','buy',85,{sure:false,open:true}),p('c','free',130)]),'c,b');
+a.equal(ids([p('a','free',2000),p('b','buy',300)]),'b,a');a.equal(ids([p('a','free',100,{open:false}),p('b','buy',300)]),'b,a');
+a.equal(ids([p('a','free',100),p('b','free',200)],{a:'no'}),'b');a.equal(ids([p('a','free',100),p('b','buy',200)],{a:'no'}),'b,a');a.equal(ids([]),'');
 a(Math.abs(mk({amenity:'bar'}).metres-852)<3);
 (async()=>{const q=[];const r=await P.findPlaces(h,async s=>{q.push(s);return q.length==1?[{type:'node',id:1,lat:40,lon:-75,tags:{amenity:'bar'}}]:[{type:'way',id:2,center:{lat:40.02,lon:-75},tags:{amenity:'toilets'}}]});
 a.equal(q.length,2);a(!q[1].includes('biergarten'));a.equal(r.length,2);
