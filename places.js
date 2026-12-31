@@ -192,6 +192,26 @@
     return [...found.values()];
   }
 
+  // Best to worst. The keys are stored, so change the words freely but not the keys.
+  const RATINGS = {
+    throne: ['👑', 'The throne room', 'The council is drafting a plaque.'],
+    solid: ['🧻', 'A solid number two', 'High praise around here.'],
+    job: ['🚽', 'Gets the job done', 'No notes. No lingering.'],
+    hover: ['🦵', 'Hover only', 'Your thighs have served the town.'],
+    held: ['🙈', 'Should have held it', 'The council sends its condolences.']
+  };
+
+  // Adds what visitors shared about a place: code, whether you must buy something to get in; rating, the most
+  // common one and how many people rated it; photos. Somewhere that needs a purchase stops counting as free.
+  function hear(p, said = {}) {
+    const c = said.code, votes = Object.keys(RATINGS).map(k => [k, said.ratings?.[k] || 0]), all = votes.reduce((n, v) => n + v[1], 0);
+    p.code = !c ? null : c.yes === c.no ? c.last === 'yes' : c.yes > c.no;
+    p.rating = all ? { key: votes.reduce((a, b) => b[1] > a[1] ? b : a)[0], count: all } : null;
+    p.photos = said.photos || [];
+    p.mapKind ??= p.kind; p.kind = p.code ? 'buy' : p.mapKind;
+    return p;
+  }
+
   // Nearest first; places known to be closed, or that turned this person away, go last.
   function rank(places, notes = {}) {
     const back = p => (notes[p.id] === 'no' ? 2 : 0) + (p.open === false ? 1 : 0);
@@ -214,6 +234,6 @@
     return bad(free) && !bad(buy) || (!bad(buy) && free.metres > 900 && buy.metres < free.metres / 2) ? [buy, free] : [free, buy];
   }
 
-  root.Places = { distance, bearing, WIDE, SPARSE, isOpen, openUntil, opensAt, toPlace, buildQuery, findPlaces, findAround, namePattern, findNamed, rank, pick, servers };
+  root.Places = { distance, bearing, WIDE, SPARSE, isOpen, openUntil, opensAt, toPlace, buildQuery, findPlaces, findAround, namePattern, findNamed, RATINGS, hear, rank, pick, servers };
   if (typeof module !== 'undefined') module.exports = root.Places;
 })(globalThis);

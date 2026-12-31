@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Check photos · Dumperton</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<style>:root{color-scheme:light dark}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0 auto;max-width:520px;padding:24px 20px 60px;font:16px/1.45 system-ui,sans-serif;background:light-dark(#fff,#141c28);color:light-dark(#10213a,#eef3fa)}h1{font-size:26px;margin:0 0 6px}p{margin:0 0 18px}label{font-weight:600}input,button{font:inherit;width:100%;height:52px;border-radius:16px;border:0}input{border:2px solid #7d8ba0;background:none;color:inherit;padding:0 14px;margin:6px 0 12px;font-size:16px}button{background:#0a4a9c;color:#fff;font-weight:700;cursor:pointer}button.no{background:light-dark(#fbd9da,#5c1a1f);color:light-dark(#94151b,#ffc2c5)}button:disabled{opacity:.5}article{margin:0 0 34px}article img{display:block;width:100%;min-height:200px;border-radius:20px;background:#8883}article p{margin:10px 0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}a{color:light-dark(#0a4a9c,#8fc0ff)}</style>
+</head><body><h1>Check photos</h1><p id="say" role="status"></p>
+<form id="login"><label for="key">Password</label><input id="key" type="password" autocomplete="current-password" required><button>Open</button></form><div id="list"></div>
+<script>
+const $ = id => document.getElementById(id), say = t => { $('say').textContent = t; };
+let key = ''; try { key = localStorage.getItem('dumperton-review') || ''; } catch {}
+const call = async (path, body) => {
+  const r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + encodeURIComponent(key), ...body && { 'Content-Type': 'application/json' } }, body: body && JSON.stringify(body) });
+  if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || 'Something went wrong.'), { status: r.status });
+  return r;
+};
+const el = (tag, text, more) => Object.assign(document.createElement(tag), { textContent: text }, more);
+async function open() {
+  say('Loading…');
+  try {
+    const { photos, test } = await (await call('review')).json();
+    try { localStorage.setItem('dumperton-review', key); } catch {}
+    $('login').hidden = true; $('list').replaceChildren();
+    const where = test ? ' This is the test version, so these are test photos.' : '';
+    let left = photos.length; const count = () => say((left ? `${left} to check. Nobody else can see new ones yet.` : 'All caught up.') + where); count();
+    for (const p of photos) {
+      const box = el('article', ''), img = el('img', '', { alt: 'Photo to check' }), text = el('p', (p.reported ? 'Reported by a visitor. ' : '') + `${p.name || 'Unnamed place'}, ${new Date(p.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} `), pair = el('div', '', { className: 'pair' });
+      text.append(el('a', 'See the place', { href: 'https://www.openstreetmap.org/' + p.place, target: '_blank', rel: 'noopener' }));
+      const act = keep => async () => {
+        pair.querySelectorAll('button').forEach(b => { b.disabled = true; });
+        try { await call('review', { id: p.id, keep }); box.remove(); left--; count(); if (!left) open(); }
+        catch (e) { say(e.message); pair.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
+      };
+      pair.append(el('button', 'Approve', { onclick: act(true) }), el('button', 'Delete', { className: 'no', onclick: act(false) }));
+      box.append(img, text, pair); $('list').append(box);
+      call('photo/' + p.id).then(r => r.blob()).then(b => { img.src = URL.createObjectURL(b); }).catch(() => { text.prepend('This photo didn’t load. '); });
+    }
+  } catch (e) { $('login').hidden = false; say(e.status === 401 && !$('key').value ? 'Enter your password.' : e.message); }
+}
+$('login').onsubmit = e => { e.preventDefault(); key = $('key').value; open(); };
+key ? open() : say('For the person who runs Dumperton.');
+</script></body></html>
