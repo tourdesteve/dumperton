@@ -11,8 +11,16 @@
   // Metres to search for each kind; widened only for a kind that has no result yet. Places where you buy
   // something are so common in cities that they start closer in, which keeps the answer small.
   const STEPS = [{ free: 1500, buy: 600 }, { free: 7000, buy: 3000 }, { free: 30000, buy: 30000 }];
-  const FREE = '^(toilets|library)$', BUY = '^(bar|pub|biergarten|cafe|fast_food)$';
-  const TYPES = { library: 'Library', bar: 'Bar', pub: 'Pub', biergarten: 'Beer garden', cafe: 'Café', fast_food: 'Fast food' };
+  // After the first answer is on screen, the app looks this far for the rest; further still where little was found.
+  const WIDE = { free: 3000, buy: 1500 }, SPARSE = { free: 7000, buy: 5000 };
+  const QUERY = {
+    free: ['[amenity~"^(toilets|library)$"]'],
+    buy: ['[amenity~"^(bar|pub|biergarten|cafe|fast_food|restaurant|food_court|fuel)$"]', '[shop~"^(supermarket|department_store|mall)$"]']
+  };
+  // Parks, stations, hotels and the like that the map says have a restroom. Slow to look up, so left for the second look.
+  const TAGGED = { free: ['["toilets:access"~"^(yes|public|permissive)$"]'], buy: ['[toilets=yes]'] };
+  const TYPES = { library: 'Library', bar: 'Bar', pub: 'Pub', biergarten: 'Beer garden', cafe: 'Café', fast_food: 'Fast food', restaurant: 'Restaurant', food_court: 'Food court', fuel: 'Gas station', supermarket: 'Supermarket', department_store: 'Department store', mall: 'Mall' };
+  const ICONS = { library: 'library', bar: 'bar', pub: 'bar', biergarten: 'bar', cafe: 'cafe', fast_food: 'fast_food', restaurant: 'restaurant', food_court: 'restaurant', fuel: 'fuel' };
   const DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
   function distance(a, b) {
@@ -20,16 +28,19 @@
     return 12742000 * Math.asin(Math.sqrt(x * x + Math.cos(a.lat * r) * Math.cos(b.lat * r) * y * y));
   }
 
-  // true = open, false = closed, null = can't tell. Anything outside the common formats is null, never a guess.
-  function isOpen(text, now) {
+  // Reads opening hours into the open spans of each weekday, in minutes, Sunday first. 'always', 'never', or null
+  // for anything outside the common formats, which is never guessed at.
+  function read(text) {
     if (!text) return null;
-    if (text.trim() === '24/7') return true;
+    if (text.trim() === '24/7') return 'always';
+    if (/^"?(temporarily |permanently )?(closed|off)"?$/i.test(text.trim())) return 'never';
     const week = Array.from({ length: 7 }, () => []);
     // "Mo-We 12:00-23:00, Th 12:00-24:00" is common; treat a comma between a time and a day as a new rule
     for (const raw of text.replace(/(\d|off)\s*,\s*(?=(?:Mo|Tu|We|Th|Fr|Sa|Su)\b)/g, '$1;').split(';')) {
       const rule = raw.trim();
       if (!rule || /^(PH|SH)\s+\S+$/.test(rule)) continue; // public and school holidays are not checked
       const m = rule.match(/^((?:Mo|Tu|We|Th|Fr|Sa|Su)(?:\s*[-,]\s*(?:Mo|Tu|We|Th|Fr|Sa|Su))*)?\s*(.+)$/);
+      if (!m) return null;
       const days = new Set();
       if (!m[1]) DAYS.forEach((_, i) => days.add(i));
       else for (const part of m[1].replace(/\s/g, '').split(',')) {
@@ -37,7 +48,7 @@
         if (ends.length > 2) return null;
         for (let d = ends[0]; ; d = (d + 1) % 7) { days.add(d); if (d === ends[ends.length - 1]) break; }
       }
-      let spans = [];
+      const spans = [];
       if (!/^(off|closed)$/.test(m[2])) {
         for (const s of m[2].split(',')) {
           const t = s.trim().match(/^(\d{1,2}):(\d\d)\s*-\s*(\d{1,2}):(\d\d)$/);
@@ -49,18 +60,29 @@
       }
       days.forEach(d => { week[d] = spans; });
     }
-    if (!week.some(d => d.length)) return null;
+    return week.some(d => d.length) ? week : null;
+  }
+  const known = new Map();
+  const week = text => { if (!known.has(text)) known.set(text, read(text)); return known.get(text); };
+
+  // true = open, false = closed, null = can't tell. now is the time on the wall at the place.
+  function isOpen(text, now) {
+    const w = week(text);
+    if (typeof w === 'string') return w === 'always';
+    if (!w) return null;
     const day = now.getDay(), min = now.getHours() * 60 + now.getMinutes();
-    return week[day].some(([a, b]) => min >= a && min < b) || week[(day + 6) % 7].some(([a, b]) => min + 1440 >= a && min + 1440 < b);
+    return w[day].some(([a, b]) => min >= a && min < b) || w[(day + 6) % 7].some(([a, b]) => min + 1440 >= a && min + 1440 < b);
   }
 
-  // When an open place closes, to the nearest 5 minutes: a Date, Infinity if not within a day, null if unknown.
-  function openUntil(text, now) {
-    if (!isOpen(text, now)) return null;
+  // The next time isOpen changes to `to`, checked every 5 minutes; undefined if not within so many days.
+  function turns(text, now, to, days) {
     const t = new Date(now); t.setMinutes(Math.floor(t.getMinutes() / 5) * 5, 0, 0);
-    for (let i = 0; i < 288; i++) { t.setMinutes(t.getMinutes() + 5); if (!isOpen(text, t)) return t; }
-    return Infinity;
+    for (let i = 0; i < 288 * days; i++) { t.setMinutes(t.getMinutes() + 5); if (isOpen(text, t) === to) return t; }
   }
+  // When an open place closes: a Date, Infinity if not within a day, null if it isn't open or that's unknown.
+  const openUntil = (text, now) => isOpen(text, now) ? turns(text, now, false, 1) ?? Infinity : null;
+  // When a closed place opens: a Date, or null if it isn't closed or that's unknown.
+  const opensAt = (text, now) => isOpen(text, now) === false && week(text) !== 'never' ? turns(text, now, true, 7) ?? null : null;
 
   // Compass bearing from a to b, in degrees clockwise from north.
   function bearing(a, b) {
@@ -77,7 +99,7 @@
     const toilet = t.amenity === 'toilets', access = toilet ? t.access : t['toilets:access'];
     if (/^(private|no|employees|residents|permit)$/.test(access || '')) return null;
     if (!toilet && (t.toilets === 'no' || t.takeaway === 'only' || /^(private|no|permit)$/.test(t.access || ''))) return null;
-    const library = t.amenity === 'library', open2all = /^(yes|public|permissive)$/.test(access || '');
+    const library = t.amenity === 'library', what = TYPES[t.amenity] ? t.amenity : t.shop, open2all = /^(yes|public|permissive)$/.test(access || '');
     let kind = 'free', sure = true, note;
     if (toilet) {
       if (access === 'customers') { kind = 'buy'; note = 'Restroom here is for customers. Expect to buy something.'; }
@@ -85,13 +107,14 @@
       else { sure = false; note = 'A restroom is mapped here, but not who may use it.'; }
     } else if (open2all) note = 'Restroom open to anyone, no purchase needed.';
     else {
-      if (!library) kind = 'buy';
+      const civic = /^(community_centre|townhall|place_of_worship)$/.test(t.amenity || '') || t.leisure || t.railway || t.public_transport || t.tourism === 'information';
+      if (!library && !civic) kind = 'buy';
       sure = access === 'customers';
       note = library ? 'Libraries usually have a restroom. Ask at the desk.' : sure ? 'Restroom is for customers.' : t.toilets === 'yes' ? 'Has a restroom.' : '';
     }
     const fee = toilet ? t.fee : t['toilets:fee'], charge = toilet ? t.charge : t['toilets:charge'];
-    const type = toilet ? (kind === 'buy' ? 'Customer restroom' : 'Public restroom') : TYPES[t.amenity] || 'Bar';
-    const icon = toilet ? 'toilet' : library ? 'library' : /^(cafe|fast_food)$/.test(t.amenity) ? t.amenity : 'bar';
+    const type = toilet ? (kind === 'buy' ? 'Customer restroom' : 'Public restroom') : TYPES[what] || 'Place with a restroom';
+    const icon = toilet ? 'toilet' : ICONS[what] || (t.shop ? 'shop' : 'spot');
     return {
       id: e.type + '/' + e.id, lat, lon, kind, icon, sure, note, type, name: t.name || type,
       address: [t['addr:housenumber'], t['addr:street']].filter(Boolean).join(' '),
@@ -102,9 +125,9 @@
     };
   }
 
-  function buildQuery(here, step, kinds) {
-    const part = (kind, tags) => kinds.includes(kind) ? `nwr(around:${step[kind]},${here.lat.toFixed(5)},${here.lon.toFixed(5)})[amenity~"${tags}"];` : '';
-    return '[out:json][timeout:20];(' + part('free', FREE) + part('buy', BUY) + ');out center tags;';
+  function buildQuery(at, step, kinds, tagged) {
+    const near = kind => `(around:${step[kind]},${at.lat.toFixed(5)},${at.lon.toFixed(5)})`;
+    return '[out:json][timeout:20];(' + kinds.flatMap(k => [...QUERY[k], ...tagged ? TAGGED[k] : []].map(tags => `nwr${near(k)}${tags};`)).join('') + ');out center tags;';
   }
 
   // An empty answer may only mean this server doesn't cover the area, so the next one is asked too.
@@ -113,28 +136,37 @@
     for (const url of servers(here)) {
       if (answered && url.includes('private.coffee')) break; // only a backup for when the first one fails
       try {
-        const send = () => fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(20000) });
-        let r = await send();
-        for (let i = 0; r.status === 429 && i < 3; i++) { await new Promise(ok => setTimeout(ok, 2500)); r = await send(); } // busy: it asks callers to slow down
-        if (!r.ok) throw new Error('Map service answered ' + r.status);
-        const j = await r.json(); // a broken server sends an HTML error page with status 200, which fails here
-        if (/error|timed out/i.test(j.remark || '')) throw new Error(j.remark);
-        if (j.elements.length) return j.elements;
-        answered = true;
+        for (let tries = 1; ; tries++) {
+          try {
+            const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(20000) });
+            if (!r.ok) throw Object.assign(new Error('Map service answered ' + r.status), { busy: r.status === 429 || r.status === 504 });
+            const j = await r.json(); // a broken server sends an HTML error page with status 200, which fails here
+            if (/error|timed out/i.test(j.remark || '')) throw Object.assign(new Error(j.remark), { busy: true });
+            if (j.elements.length) return j.elements;
+            answered = true; break;
+          } catch (e) {
+            if (!e.busy || tries > 3) throw e;
+            await new Promise(ok => setTimeout(ok, 2500)); // busy: it asks callers to slow down
+          }
+        }
       } catch (e) { last = e; }
     }
     if (answered) return [];
     throw last;
   }
 
-  async function findPlaces(here, askFn = ask, now = new Date()) {
+  // Everything within step of `at`, with distances measured from `here`.
+  async function findAround(at, here, step, now, askFn = ask, kinds = ['free', 'buy'], tagged = true) {
+    return (await askFn(buildQuery(at, step, kinds, tagged), at)).map(e => toPlace(e, here, now)).filter(Boolean);
+  }
+
+  // The quick first look: stops as soon as there is somewhere of each kind to go.
+  async function findPlaces(here, now = new Date(), askFn = ask) {
     const found = new Map();
     let kinds = ['free', 'buy'];
     for (const step of STEPS) {
-      let elements;
-      try { elements = await askFn(buildQuery(here, step, kinds), here); }
+      try { for (const p of await findAround(here, here, step, now, askFn, kinds, false)) found.set(p.id, p); }
       catch (e) { if (found.size) break; throw e; }
-      for (const e of elements) { const p = toPlace(e, here, now); if (p) found.set(p.id, p); }
       kinds = kinds.filter(k => ![...found.values()].some(p => p.kind === k && p.open !== false));
       if (!kinds.length) break;
     }
@@ -150,7 +182,8 @@
   // Extra metres a place is "worth" for each thing the map doesn't confirm, so that a sure thing a little
   // farther on beats a gamble next door.
   const cost = (p, notes = {}) => p.metres + (p.open === true ? 0 : p.open === false ? 1e6 : p.icon === 'toilet' ? 100 : 300) +
-    (p.sure || notes[p.id] === 'yes' ? 0 : p.icon === 'library' ? 300 : 150) + (notes[p.id] === 'no' ? 2e6 : 0);
+    (p.sure || notes[p.id] === 'yes' ? 0 : p.icon === 'library' ? 300 : 150) + (p.icon === 'restaurant' ? 100 : 0) + // a table is more to ask than a counter
+    (notes[p.id] === 'no' ? 2e6 : 0);
 
   // The one place to send someone, and one backup of the other kind. No purchase wins unless it is over about
   // 15 minutes on foot and buying something is less than half as far.
@@ -162,6 +195,6 @@
     return bad(free) && !bad(buy) || (!bad(buy) && free.metres > 900 && buy.metres < free.metres / 2) ? [buy, free] : [free, buy];
   }
 
-  root.Places = { distance, bearing, isOpen, openUntil, toPlace, buildQuery, findPlaces, rank, pick, servers };
+  root.Places = { distance, bearing, WIDE, SPARSE, isOpen, openUntil, opensAt, toPlace, buildQuery, findPlaces, findAround, rank, pick, servers };
   if (typeof module !== 'undefined') module.exports = root.Places;
 })(globalThis);

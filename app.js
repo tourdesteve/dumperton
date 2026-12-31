@@ -22,28 +22,37 @@
   const load = (key, or) => { try { return JSON.parse(localStorage.getItem(key)) ?? or; } catch { return or; } };
   const save = (key, v) => { try { v == null ? localStorage.removeItem(key) : localStorage.setItem(key, JSON.stringify(v)); } catch {} };
   const notes = load('restroom-notes', {});
-  const FEW = { free: 5, buy: 10 }, PINS = 24;
-  let here, places = [], chosen, picked = [], shown = { ...FEW }, map, me, pins = [], busy = false, quit;
-  let show = 'all', wheel = false, closed = false;
+  const FEW = { free: 5, buy: 10 };
+  let here, places = [], chosen, picked = [], shown = { ...FEW }, map, me, pill, styled = false, looked = [], busy = false, quit;
+  let show = 'all', wheel = false, openNow = false;
 
   const say = (t, brief) => { $('status').textContent = t; clearTimeout(say.t); if (brief) say.t = setTimeout(() => { $('status').textContent = ''; }, 6000); };
 
   // ---- words about a place
   const clock = d => d.toLocaleTimeString([], { hour: 'numeric', minute: d.getMinutes() ? '2-digit' : undefined });
-  function hours(p) {
-    if (p.open === false) return 'Closed now';
-    if (p.open == null) return p.hours && p.hours.length < 28 ? 'Hours: ' + p.hours : 'Hours not listed';
-    const until = Places.openUntil(p.hours, new Date());
-    return until === Infinity ? 'Open 24 hours' : !until ? 'Closing now' : (until - Date.now() < 45 * 6e4 ? 'Closes at ' : 'Open until ') + clock(until);
+  // The time on the wall at a place: this device's, unless the search was for somewhere far away.
+  const wall = zone => zone ? new Date(new Date().toLocaleString('en-US', { timeZone: zone })) : new Date();
+  function hours(p) { // [look, label, the rest]
+    const now = wall(p.zone);
+    if (p.open == null) return ['unsure', 'Hours not listed', p.hours && p.hours.length < 28 ? `Map says ${p.hours}` : ''];
+    if (!p.open) {
+      const at = Places.opensAt(p.hours, now), days = at && Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / 864e5);
+      return ['shut', 'Closed', at ? `Opens ${days > 1 ? at.toLocaleDateString([], { weekday: 'long' }) + ' ' : days ? 'tomorrow ' : ''}${clock(at)}` : ''];
+    }
+    const until = Places.openUntil(p.hours, now);
+    if (until === Infinity) return ['open', 'Open', '24 hours'];
+    return until - now < Math.max(45, mins(p.metres) + 10) * 6e4 ? ['soon', 'Closes soon', `at ${clock(until)}`] : ['open', 'Open', `until ${clock(until)}`];
   }
-  const deal = p => p.kind === 'free' ? (p.fee && p.fee !== 'Free' ? p.fee : p.icon === 'toilet' ? (p.fee || (p.sure ? 'Public' : 'Access not listed')) : p.icon === 'library' ? 'Library' : 'No purchase needed')
-    : { cafe: 'Buy a coffee', fast_food: 'Buy a bite', bar: 'Buy a drink' }[p.icon] || 'For customers';
+  const status = p => { const [look, label, rest] = hours(p); return el('span', 'st ' + look, el('b', '', label), rest ? ' ' + rest : ''); };
+  const deal = p => p.kind === 'free' ? (p.fee && p.fee !== 'Free' ? p.fee : p.icon === 'toilet' ? (p.fee || (p.sure ? 'Public' : 'Access not listed')) : p.icon === 'library' ? 'Library' : p.sure ? 'No purchase needed' : 'Has a restroom')
+    : { cafe: 'Buy a coffee', fast_food: 'Buy a bite', bar: 'Buy a drink', restaurant: 'Restaurant', fuel: 'Gas station' }[p.icon] || (plain(p) ? 'For customers' : p.type);
   const plain = p => p.name === p.type; // the map gives it no name of its own
   const street = p => p.address || p.street || '';
   const title = p => plain(p) && street(p) ? `${street(p)} restroom` : p.name;
 
   // ---- which places
-  const matches = p => (show === 'all' || (show === 'free' ? p.kind === 'free' : p.icon === show)) && (closed || p.open !== false) && (!wheel || accessible(p));
+  const GROUPS = { food: ['fast_food', 'restaurant'], shops: ['fuel', 'shop'] };
+  const matches = p => (show === 'all' || (show === 'free' ? p.kind === 'free' : (GROUPS[show] || [show]).includes(p.icon))) && (!openNow || p.open) && (!wheel || accessible(p));
   const visible = () => Places.rank(places, notes).filter(matches);
 
   function choose(p, keepOpen) {
@@ -56,7 +65,7 @@
     const all = visible();
     picked = Places.pick(all, notes);
     if (!all.includes(chosen)) chosen = picked[0];
-    drawTop(); drawChips(); drawList(all); drawPins(all);
+    drawTop(); drawChips(); drawList(all); drawPins();
   }
 
   // The lowered sheet shows exactly the chosen place, however many lines its name takes.
@@ -71,9 +80,9 @@
       $('details').textContent = ''; return;
     }
     const h = el('h2', '', title(p));
-    const line = [!plain(p) && street(p), !tooFar(p) && far(p.metres).join(' '), deal(p)].filter(Boolean).join(', ');
-    const go = button('go ' + p.kind, () => setOff(p), use('go'), time(p)); go.setAttribute('aria-label', `Go to ${title(p)}, ${time(p)}${tooFar(p) ? '' : ' walk'}`);
-    top.replaceChildren(el('div', '', h, el('p', '', line), el('p', p.open === true ? 'ok' : '', hours(p))), go);
+    const line = [!tooFar(p) && far(p.metres).join(' '), deal(p), !plain(p) && street(p)].filter(Boolean).join(', ');
+    const go = button('go ' + (p.open === false ? 'shut' : p.kind), () => setOff(p), use('go'), time(p)); go.setAttribute('aria-label', `Go to ${title(p)}, ${time(p)}${tooFar(p) ? '' : ' walk'}`);
+    top.replaceChildren(el('div', '', h, el('p', '', line), el('p', '', status(p))), go);
     $('details').textContent = [p.note, accessible(p) && 'Wheelchair accessible.', p.wheelchair === 'no' && 'Not wheelchair accessible.', p.baby && 'Has a changing table.', notes[p.id] === 'yes' && 'You got in here before.', notes[p.id] === 'no' && 'You were turned away here before.'].filter(Boolean).join(' ');
     nameStreet(p);
   }
@@ -90,9 +99,9 @@
   }
 
   function drawChips() {
-    const kinds = [['all', 'All'], ['free', 'Free'], ['cafe', 'Coffee'], ['bar', 'Drinks'], ['fast_food', 'Food']], at = $('chips').scrollLeft;
+    const kinds = [['all', 'All'], ['free', 'Free'], ['cafe', 'Coffee'], ['food', 'Food'], ['bar', 'Drinks'], ['shops', 'Gas and stores']], at = $('chips').scrollLeft;
     const chip = (text, on, act) => { const b = button('', () => { act(); shown = { ...FEW }; chosen = null; draw(); fit(); }, text); b.setAttribute('aria-pressed', on); return b; };
-    $('chips').replaceChildren(...kinds.map(([k, t]) => chip(t, show === k, () => { show = k; })), chip('Wheelchair', wheel, () => { wheel = !wheel; }), chip('Show closed', closed, () => { closed = !closed; }));
+    $('chips').replaceChildren(chip('Open now', openNow, () => { openNow = !openNow; }), ...kinds.map(([k, t]) => chip(t, show === k, () => { show = k; })), chip('Wheelchair', wheel, () => { wheel = !wheel; }));
     $('chips').scrollLeft = at;
   }
 
@@ -103,13 +112,13 @@
       if (lead) { group.splice(group.indexOf(lead), 1); group.unshift(lead); }
       if (!group.length) continue;
       list.append(el('h3', '', head), ...group.slice(0, shown[k]).map(p => {
-        const row = button('row ' + p.kind, () => choose(p), el('em', '', icon(p)), el('span', '', el('b', '', title(p)), el('small', '', deal(p) + '. ' + hours(p))), el('strong', '', time(p)));
+        const row = button('row ' + p.kind, () => choose(p), el('em', '', icon(p)), el('span', '', el('b', '', title(p)), el('small', '', deal(p)), status(p)), el('strong', '', time(p)));
         if (p === chosen) row.setAttribute('aria-current', 'true');
         return row;
       }));
       if (group.length > shown[k]) list.append(button('show', () => { shown[k] += 15; drawList(visible()); }, `Show more (${group.length - shown[k]})`));
     }
-    const fine = el('p', 'fine', 'Most places haven’t recorded a restroom policy, so ask before you order. Walking times are estimates. Your location is sent to OpenStreetMap services to find places nearby, and your notes and recent searches stay on this device. City names from GeoNames. Place data © ');
+    const fine = el('p', 'fine', 'Most places haven’t recorded a restroom policy, so ask before you order. Hours come from the map and may differ on holidays. Walking times are estimates. Your location is sent to OpenStreetMap services to find places nearby, and your notes and recent searches stay on this device. City names from GeoNames. Place data © ');
     const a = el('a', '', 'OpenStreetMap contributors'); a.href = 'https://www.openstreetmap.org/copyright'; fine.append(a, '.');
     list.append(fine);
   }
@@ -122,21 +131,42 @@
     } catch (e) { console.error(e); return; } // no WebGL: the sheet still works without a map
     map.touchZoomRotate.disableRotation();
     map.addControl(new maplibregl.AttributionControl({ compact: false }), 'bottom-left');
-    dark.addEventListener('change', () => map.setStyle(mapStyle(dark.matches)));
+    dark.addEventListener('change', () => { styled = false; map.setStyle(mapStyle(dark.matches)); });
     me = new maplibregl.Marker({ element: el('div', 'me') });
+    map.on('style.load', () => { styled = true; drawDots(); }); // also after a switch between light and dark
+    map.on('click', e => {
+      if (!map.getLayer('places')) return;
+      const { x, y } = e.point, off = f => { const q = map.project(f.geometry.coordinates); return Math.hypot(q.x - x, q.y - y); };
+      const hit = map.queryRenderedFeatures([[x - 20, y - 20], [x + 20, y + 20]], { layers: ['places'] }).sort((a, b) => off(a) - off(b))[0];
+      const p = hit && places.find(p => p.id === hit.properties.id);
+      if (p) choose(p);
+    });
+    map.on('moveend', e => { if (e.originalEvent) offerArea(); });
   }
 
-  function drawPins(all) {
+  // Every place is a dot drawn by the map itself, so there can be thousands. Filled is open, a ring is hours
+  // not listed, small and gray is closed. Only the chosen place is an element of its own.
+  function drawDots() {
+    if (!styled) return;
+    const data = { type: 'FeatureCollection', features: visible().filter(p => p !== chosen).map(p => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lon, p.lat] }, properties: { id: p.id, kind: p.kind, open: p.open === true ? 'yes' : p.open === false ? 'no' : '?' } })) };
+    if (map.getSource('places')) return map.getSource('places').setData(data);
+    map.addSource('places', { type: 'geojson', data });
+    const by = (no, unsure, yes) => ['match', ['get', 'open'], 'no', no, '?', unsure, yes], color = ['match', ['get', 'kind'], 'free', dark.matches ? '#4d94ee' : '#0a4a9c', dark.matches ? '#ffc53d' : '#e5a000'];
+    const paper = dark.matches ? '#141c28' : '#fff', gray = dark.matches ? '#66758a' : '#9aa4b2', size = k => by(4 * k, 5.5 * k, 7.5 * k);
+    map.addLayer({ id: 'places', type: 'circle', source: 'places',
+      layout: { 'circle-sort-key': ['+', by(0, 1, 2), ['match', ['get', 'kind'], 'free', 3, 0]] },
+      paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 12, size(0.45), 16, size(1)], 'circle-color': by(gray, paper, color), 'circle-stroke-color': by(paper, color, paper), 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 12, 1, 16, by(1.5, 3, 2.5)] } });
+  }
+
+  function drawPins() {
     if (!map) return;
-    pins.forEach(m => m.remove());
-    const some = [...new Set([...all.slice(0, PINS), ...all.filter(p => p.kind === 'free').slice(0, 8), ...picked, chosen].filter(Boolean))];
-    pins = some.map(p => {
-      const sel = p === chosen, dot = el('div', `dot ${p.kind}${sel ? ' sel' : ''}`, el('i', '', ...(sel ? [icon(p), time(p)] : [])));
+    drawDots(); pill?.remove(); pill = null;
+    if (chosen) {
+      const p = chosen, shut = p.open === false, dot = el('div', `dot sel ${shut ? 'shut' : p.kind}`, el('i', '', icon(p), shut ? 'Closed' : time(p)));
       dot.addEventListener('click', e => { e.stopPropagation(); choose(p); });
-      const m = new maplibregl.Marker({ element: dot, anchor: sel ? 'bottom' : 'center' }).setLngLat([p.lon, p.lat]).addTo(map);
-      dot.style.zIndex = sel ? 3 : p.kind === 'free' ? 2 : 1;
-      return m;
-    });
+      pill = new maplibregl.Marker({ element: dot, anchor: 'bottom' }).setLngLat([p.lon, p.lat]).addTo(map);
+      dot.style.zIndex = 3;
+    }
     me.setLngLat([here.lon, here.lat]).addTo(map);
   }
 
@@ -209,7 +239,7 @@
     quit = () => { navigator.geolocation.clearWatch(watch); for (const t of ['deviceorientation', 'deviceorientationabsolute']) removeEventListener(t, turned); lock?.release?.(); lock = 'gone'; };
 
     const x = button('', leave, use('close')); x.setAttribute('aria-label', 'Stop and go back to the map');
-    screen(p.kind, el('header', '', logo(), x), dial, el('div', 'ft', num, unit), el('h2', 'nm', title(p)), hint,
+    screen(p.kind, el('header', '', logo(), x), dial, el('div', 'ft', num, unit), el('h2', 'nm', title(p)), el('p', '', status(p)), hint,
       el('div', 'pair', button('cta', () => arrive(p), 'I’m here'), button('cta', () => { leave(); openMaps(p); }, 'Open in Maps')));
     update();
   }
@@ -235,18 +265,58 @@
   }
 
   // ---- finding places
+  // Somewhere far from this device may be in another time zone, which decides what is open there.
+  async function zoneAt(at) {
+    if (at.live || (here?.live && Places.distance(at, here) < 3e4)) return null;
+    await (zoneAt.ready ??= new Promise((ok, no) => { const s = el('script'); s.src = 'vendor/tz-lookup.js?v=a08388e1ee'; s.onload = ok; s.onerror = no; document.head.append(s); }).catch(() => { zoneAt.ready = null; }));
+    try { return tzlookup(at.lat, at.lon); } catch { return null; }
+  }
+
+  // Adds places around `at` to those on screen without moving anything.
+  async function lookAround(at, step) {
+    const from = here, zone = await zoneAt(at), found = await Places.findAround(at, from, step, wall(zone));
+    if (here !== from) return 0; // a new search started meanwhile
+    looked.push({ lat: at.lat, lon: at.lon });
+    const have = new Set(places.map(p => p.id)), fresh = found.filter(p => !have.has(p.id));
+    fresh.forEach(p => { p.zone = zone; }); places.push(...fresh);
+    if (fresh.length) { drawList(visible()); drawPins(); if (!chosen) draw(); }
+    return fresh.length;
+  }
+
+  function offerArea() {
+    const c = map.getCenter();
+    $('area').hidden = map.getZoom() < 12 || looked.some(at => Places.distance(at, { lat: c.lat, lon: c.lng }) < 900);
+  }
+  $('area').addEventListener('click', async () => {
+    const c = map.getCenter(); $('area').hidden = true; say('Looking around here…');
+    try { const n = await lookAround({ lat: c.lat, lon: c.lng }, Places.WIDE); say(n ? `Added ${n} place${n === 1 ? '' : 's'}.` : 'Nothing new on the map here.', true); }
+    catch (e) { console.error(e); say('Couldn’t reach the map service. Try again in a minute.', true); $('area').hidden = false; }
+  });
+
+  // Places open and close while the page sits there, or in a pocket.
+  function tick() {
+    if (!chosen || document.hidden) return;
+    const times = {}; let changed = false;
+    for (const p of places) { const o = Places.isOpen(p.hours, times[p.zone] ??= wall(p.zone)); if (o !== p.open) { p.open = o; changed = true; } }
+    if (changed) { drawList(visible()); drawPins(); }
+    drawTop();
+  }
+  setInterval(tick, 6e4); document.addEventListener('visibilitychange', tick);
+
   async function run(getHere) {
     if (busy) return;
     busy = true;
     try {
       const at = await getHere();
       say('Looking nearby…');
-      const found = await Places.findPlaces(at);
-      here = at; places = found; shown = { ...FEW }; chosen = null;
+      const zone = await zoneAt(at), found = await Places.findPlaces(at, wall(zone));
+      found.forEach(p => { p.zone = zone; });
+      here = at; places = found; looked = []; $('area').hidden = true; shown = { ...FEW }; chosen = null;
       document.body.classList.remove('home'); $('start').hidden = true; sheet.hidden = false;
       document.querySelector('meta[name=theme-color]')?.remove();
       startMap(); open(false); draw(); fit();
       here.accuracy > 300 ? say(`Your location is only accurate to about ${far(here.accuracy).join(' ')}.`, true) : say('');
+      lookAround(at, found.length < 15 ? Places.SPARSE : Places.WIDE).catch(e => console.error(e)); // the rest, quietly
     } catch (e) {
       if (!e.friendly) console.error(e);
       say(e.friendly || 'Couldn’t reach the map service. Check your connection and try again in a minute.');
@@ -273,7 +343,7 @@
     return { lat: +hits[0].lat, lon: +hits[0].lon, accuracy: 0 };
   }
 
-  // ---- suggestions as you type: recent searches and a built-in list of cities, so no server is asked on each
+  // ---- suggestions as you type: places already found, recent searches and a built-in list of cities, so no server is asked on each
   // key (Nominatim forbids that). The last row searches for the exact words, for addresses and landmarks.
   const box = $('place'), list = $('hints');
   const STATES = 'AL Alabama,AK Alaska,AZ Arizona,AR Arkansas,CA California,CO Colorado,CT Connecticut,DE Delaware,DC District of Columbia,FL Florida,GA Georgia,HI Hawaii,ID Idaho,IL Illinois,IN Indiana,IA Iowa,KS Kansas,KY Kentucky,LA Louisiana,ME Maine,MD Maryland,MA Massachusetts,MI Michigan,MN Minnesota,MS Mississippi,MO Missouri,MT Montana,NE Nebraska,NV Nevada,NH New Hampshire,NJ New Jersey,NM New Mexico,NY New York,NC North Carolina,ND North Dakota,OH Ohio,OK Oklahoma,OR Oregon,PA Pennsylvania,RI Rhode Island,SC South Carolina,SD South Dakota,TN Tennessee,TX Texas,UT Utah,VT Vermont,VA Virginia,WA Washington,WV West Virginia,WI Wisconsin,WY Wyoming';
@@ -316,6 +386,7 @@
 
   function take(h) {
     closeHints(); box.blur();
+    if (h.place) { box.value = ''; show = 'all'; wheel = openNow = false; return choose(h.place); }
     if (h.text) return run(async () => { const at = await lookUp(h.text); remember({ name: h.text, sub: '', lat: at.lat, lon: at.lon }); return at; });
     const { name, sub, lat, lon } = h;
     box.value = name; remember({ name, sub, lat, lon });
@@ -326,8 +397,9 @@
     const text = box.value.trim(), q = fold(text);
     const recent = past().filter(h => fold(h.name).startsWith(q)).map(h => ({ ...h, icon: 'past' }));
     if (!text) return showHints(recent);
+    const nearby = q.length < 2 ? [] : Places.rank(places.filter(p => (' ' + fold(p.name)).includes(' ' + q)), notes).slice(0, 3).map(p => ({ place: p, name: title(p), icon: p.icon, sub: `${time(p)}, ${hours(p).slice(1).filter(Boolean).join(', ')}` }));
     const found = findCities(text).filter(c => !recent.some(h => h.name === c.name && h.sub === c.sub));
-    showHints([...recent, ...found, { text, icon: 'look' }]);
+    showHints([...nearby, ...recent, ...found.slice(0, nearby.length ? 2 : 4), { text, icon: 'look' }]);
   }
 
   // On a slow connection the list can arrive after the first letters, so add its cities then.
