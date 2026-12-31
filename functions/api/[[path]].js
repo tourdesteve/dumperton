@@ -66,7 +66,10 @@ export async function onRequest({ request, env, params }) {
     if (!route) stop(404, 'Not found.');
     const origin = request.headers.get('Origin');
     if (request.method === 'POST' && origin && origin !== url.origin) stop(403, 'Not allowed from another site.');
-    if (!env.DB) stop(503, 'Sharing isn’t set up yet.');
+    if (!env.DB) { // on a test version, name any database that was connected under another name
+      const others = areaOf(url) === 'test' ? Object.keys(env).filter(k => typeof env[k]?.prepare === 'function') : [];
+      stop(503, 'Sharing isn’t set up yet.' + (others.length ? ` Expected DB, found ${others.join(', ')}.` : ''));
+    }
     await prepare(env.DB);
     return await route({ request, env, area: areaOf(url) });
   } catch (e) {
