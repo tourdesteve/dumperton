@@ -397,7 +397,7 @@
     const text = box.value.trim(), q = fold(text);
     const recent = past().filter(h => fold(h.name).startsWith(q)).map(h => ({ ...h, icon: 'past' }));
     if (!text) return showHints(recent);
-    const nearby = q.length < 2 ? [] : Places.rank(places.filter(p => (' ' + fold(p.name)).includes(' ' + q)), notes).slice(0, 3).map(p => ({ place: p, name: title(p), icon: p.icon, sub: `${time(p)}, ${hours(p).slice(1).filter(Boolean).join(', ')}` }));
+    const nearby = q.length < 2 ? [] : Places.rank(places.filter(p => (' ' + fold(p.name)).includes(' ' + q)), notes).slice(0, 3).map(p => ({ place: p, name: title(p), icon: p.icon, sub: `${time(p)}, ${hours(p).slice(1).join(' ').trim()}` }));
     const found = findCities(text).filter(c => !recent.some(h => h.name === c.name && h.sub === c.sub));
     showHints([...nearby, ...recent, ...found.slice(0, nearby.length ? 2 : 4), { text, icon: 'look' }]);
   }
