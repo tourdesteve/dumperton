@@ -7,6 +7,7 @@ Static files, no build step and no keys, plus one small server function for what
 - `places.js`: map lookups, opening hours, and what is known about each place
 - `app.js`, `style.css`, `index.html`: the page
 - `functions/api/[[path]].js`: stores and serves code reports and ratings
+- `sample.js`: made-up ratings for trying a test version before its database is connected; never used on dumperton.com
 - `mapstyle.js`: the look of the basemap, light and dark
 - `cities.js`: cities for search suggestions, as name, state, country, latitude and longitude, biggest first. From [GeoNames](https://www.geonames.org) (CC BY 4.0) through the `all-the-cities` package
 - `vendor/`: MapLibre GL JS 5.24.1 and @photostructure/tz-lookup 11.8.0 (public domain, CC0)
