@@ -132,21 +132,21 @@
   }
 
   // An empty answer may only mean this server doesn't cover the area, so the next one is asked too.
-  async function ask(query, here) {
+  async function ask(query, here, { wait = 20000, attempts = 4, backup = true } = {}) {
     let last, answered = false;
     for (const url of servers(here)) {
-      if (answered && url.includes('private.coffee')) break; // only a backup for when the first one fails
+      if ((answered || !backup) && url.includes('private.coffee')) break; // only a backup for when the first one fails
       try {
         for (let tries = 1; ; tries++) {
           try {
-            const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(20000) });
+            const r = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: query }), signal: AbortSignal.timeout(wait) });
             if (!r.ok) throw Object.assign(new Error('Map service answered ' + r.status), { busy: r.status === 429 || r.status === 504 });
             const j = await r.json(); // a broken server sends an HTML error page with status 200, which fails here
             if (/error|timed out/i.test(j.remark || '')) throw Object.assign(new Error(j.remark), { busy: true });
             if (j.elements.length) return j.elements;
             answered = true; break;
           } catch (e) {
-            if (!e.busy || tries > 3) throw e;
+            if (!e.busy || tries >= attempts) throw e;
             await new Promise(ok => setTimeout(ok, 2500)); // busy: it asks callers to slow down
           }
         }
@@ -159,6 +159,24 @@
   // Everything within step of `at`, with distances measured from `here`.
   async function findAround(at, here, step, now, askFn = ask, kinds = ['free', 'buy'], tagged = true) {
     return (await askFn(buildQuery(at, step, kinds, tagged), at)).map(e => toPlace(e, here, now)).filter(Boolean);
+  }
+
+  // Matches a name however its punctuation and accents are typed, so "luckys" finds "Lucky's".
+  const LOOSE = { a: '[aàáâäãå]', c: '[cç]', e: '[eèéêë]', i: '[iìíîï]', n: '[nñ]', o: '[oòóôöõ]', u: '[uùúûü]' };
+  function namePattern(text) {
+    const words = text.normalize('NFD').replace(/[\u0300-\u036f.'’]/g, '').toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+    return words.length ? '(^|[ (-])' + words.map(w => [...w].map(c => LOOSE[c] || c).join("['’.]?")).join("['’.]?.{1,3}") : '';
+  }
+
+  // Places with that name within about half an hour's drive, nearest first.
+  async function findNamed(text, here, now, askFn = ask) {
+    const name = namePattern(text);
+    if (name.length < 12) return [];
+    // A box, because this server takes far longer over a circle of this size
+    const h = 0.225, w = h / Math.max(0.2, Math.cos(here.lat * Math.PI / 180));
+    const near = `(${[here.lat - h, here.lon - w, here.lat + h, here.lon + w].map(n => n.toFixed(4))})`;
+    const query = '[out:json][timeout:15];(' + [...QUERY.free, ...QUERY.buy].map(tags => `nwr${near}${tags}[name~"${name}",i];`).join('') + ');out center tags;';
+    return rank((await askFn(query, here, { wait: 12000, attempts: 1, backup: false })).map(e => toPlace(e, here, now)).filter(Boolean));
   }
 
   // The quick first look: stops as soon as there is somewhere of each kind to go.
@@ -196,6 +214,6 @@
     return bad(free) && !bad(buy) || (!bad(buy) && free.metres > 900 && buy.metres < free.metres / 2) ? [buy, free] : [free, buy];
   }
 
-  root.Places = { distance, bearing, WIDE, SPARSE, isOpen, openUntil, opensAt, toPlace, buildQuery, findPlaces, findAround, rank, pick, servers };
+  root.Places = { distance, bearing, WIDE, SPARSE, isOpen, openUntil, opensAt, toPlace, buildQuery, findPlaces, findAround, namePattern, findNamed, rank, pick, servers };
   if (typeof module !== 'undefined') module.exports = root.Places;
 })(globalThis);

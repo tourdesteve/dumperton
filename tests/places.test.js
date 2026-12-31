@@ -10,6 +10,8 @@ a.equal(u('Mo-Fr 08:00-16:00','2026-12-23T14:07'),'23 16:0');a.equal(u('Mo-Su 16
 for(const[la,lo,w]of[[1,0,0],[0,1,90],[-1,0,180],[0,-1,270]])a.equal(Math.round(P.bearing({lat:0,lon:0},{lat:la,lon:lo})),w);
 const o=(s,t)=>{const x=P.opensAt(s,d(t));return x&&x.getDate()+' '+x.getHours()+':'+x.getMinutes()};
 a.equal(o('Mo-Fr 08:30-16:00','2026-12-25T17:00'),'28 8:30');a.equal(o('Mo-Su 08:00-16:00','2026-12-23T06:00'),'23 8:0');a.equal(o('closed','2026-12-23T06:00'),null);a.equal(o('24/7','2026-12-23T06:00'),null);a.equal(P.isOpen('"Temporarily closed"',d('2026-12-23T06:00')),false);
+const nm=(q,n)=>new RegExp(P.namePattern(q),'i').test(n);
+a(nm('luckys',"Lucky's"));a(nm("Lucky's",'Luckys'));a(nm('bausch lomb','Bausch & Lomb Public Library'));a(nm('cafe rio','Café Rio'));a(nm('Café','Cafe'));a(!nm('luck','Potluck'));a(!/["\\]/.test(P.namePattern('a"b\\c d')));
 const h={lat:40,lon:-75},n=new Date(),mk=tags=>P.toPlace({type:'node',id:1,lat:40,lon:-75.01,tags},h,n);
 a.equal(mk({amenity:'toilets',access:'private'}),null);a.equal(mk({amenity:'bar',toilets:'no'}),null);
 a.equal(mk({amenity:'bar'}).sure,false);a.equal(mk({amenity:'restaurant'}).icon,'restaurant');a.equal(mk({amenity:'fuel'}).type,'Gas station');a.equal(mk({shop:'supermarket'}).icon,'shop');a.equal(mk({leisure:'park',toilets:'yes'}).kind,'free');a.equal(mk({tourism:'hotel',toilets:'yes'}).kind,'buy');a.equal(mk({amenity:'pub','toilets:access':'customers'}).sure,true);a.equal(mk({amenity:'toilets',access:'customers'}).kind,'buy');
