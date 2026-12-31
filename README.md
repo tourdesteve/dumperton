@@ -18,4 +18,7 @@ Tapping Go shows a full-screen arrow when the person shared their location on a 
 
 Place lookups use ovp.dresel.systems, a free volunteer-run server with no uptime guarantee, with overpass.private.coffee as backup. Address search and street names use Nominatim, for light use only. Nominatim forbids searching as people type, so suggestions come from `cities.js`, a built-in list. The basemap uses OpenFreeMap, which is free with no key and no request limit, but has no uptime guarantee. Move to paid or self-hosted services before promoting the app widely.
 
-Run the checks with `node tests/places.test.js`.
+## Before every commit
+
+1. Run `node stamp.js`. Browsers keep the site's files for hours, so each link in `index.html` and `app.js` carries a code made from the file's content. Without a new code, returning visitors get the new page with old styles and scripts, and it looks broken.
+2. Run the checks: `node tests/stamp.test.js && node tests/places.test.js`.

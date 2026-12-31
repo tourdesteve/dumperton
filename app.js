@@ -281,7 +281,7 @@
   const fold = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.,'’]/g, '').replace(/\s+/g, ' ').trim();
 
   function loadCities() { // cities.js is sorted by population, biggest first
-    return loading ??= new Promise((ok, no) => { const s = el('script'); s.src = 'cities.js'; s.onload = ok; s.onerror = no; document.head.append(s); }).then(() => {
+    return loading ??= new Promise((ok, no) => { const s = el('script'); s.src = 'cities.js?v=145e6d0c7c'; s.onload = ok; s.onerror = no; document.head.append(s); }).then(() => {
       const states = Object.fromEntries(STATES.split(',').map(s => [s.slice(0, 2), s.slice(3)]));
       let countries; try { countries = new Intl.DisplayNames('en', { type: 'region' }); } catch {}
       cities = window.CITIES.split('\n').map(line => {
