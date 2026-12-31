@@ -341,16 +341,43 @@
       e => no(friendly(e.code === 1 ? 'Location is turned off for this page. Allow it in your browser settings, or search for a place above.' : 'Couldn’t get your location. Try again, or search for a place above.')),
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
   });
-  async function lookUp(text) {
+  // An address or landmark: within about 50 km first when we know where the person is, then anywhere.
+  async function lookUp(text, unsure) {
     say('Looking up that place…');
-    let hits;
-    try {
-      const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(text), { signal: AbortSignal.timeout(15000) });
+    const search = async area => {
+      const r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&q=' + encodeURIComponent(text) + area, { signal: AbortSignal.timeout(15000) });
       if (!r.ok) throw 0;
-      hits = await r.json();
+      return r.json();
+    };
+    let hits = [];
+    try {
+      if (here && !text.includes(',')) { // "5th Ave, New York" already says where
+        const h = 0.45, w = h / Math.max(0.2, Math.cos(here.lat * Math.PI / 180));
+        hits = await search(`&bounded=1&viewbox=${[here.lon - w, here.lat + h, here.lon + w, here.lat - h].map(n => n.toFixed(4))}`);
+        if (!hits.length) await new Promise(ok => setTimeout(ok, 1000)); // Nominatim allows one request a second
+      }
+      if (!hits.length && !unsure) hits = await search('');
     } catch { throw friendly('Couldn’t look up that place. Try again in a minute.'); }
+    if (!hits.length && unsure) throw friendly('Couldn’t check nearby just now. Try again, or add the city.');
     if (!hits.length) throw friendly('Couldn’t find that place. Try adding the city.');
     return { lat: +hits[0].lat, lon: +hits[0].lon, accuracy: 0 };
+  }
+
+  // Goes to the nearest place with this name and says whether there was one, or null if the server didn't answer,
+  // in which case a namesake across the world shouldn't be offered instead. Addresses are left to lookUp.
+  async function goNamed(text) {
+    if (!here || busy || /,|^\d+\s+\S+\s+\S/.test(text)) return false;
+    busy = true; say(`Looking for “${text}” nearby…`);
+    try {
+      const from = here, zone = places[0]?.zone, found = await Places.findNamed(text, from, wall(zone));
+      if (!found.length || here !== from) return false;
+      const old = new Map(places.map(p => [p.id, p])), fresh = found.filter(p => !old.has(p.id));
+      fresh.forEach(p => { p.zone = zone; }); places.push(...fresh);
+      show = 'all'; wheel = openNow = false; box.value = ''; say('');
+      choose(old.get(found[0].id) || found[0]);
+      return true;
+    } catch (e) { console.error(e); return null; }
+    finally { busy = false; }
   }
 
   // ---- suggestions as you type: places already found, recent searches and a built-in list of cities, so no server is asked on each
@@ -394,10 +421,12 @@
   const past = () => load('restroom-searches', []);
   function remember(h) { save('restroom-searches', [h, ...past().filter(x => x.name !== h.name || x.sub !== h.sub)].slice(0, 3)); }
 
-  function take(h) {
+  async function take(h) {
     closeHints(); box.blur();
     if (h.place) { box.value = ''; show = 'all'; wheel = openNow = false; return choose(h.place); }
-    if (h.text) return run(async () => { const at = await lookUp(h.text); remember({ name: h.text, sub: '', lat: at.lat, lon: at.lon }); return at; });
+    const named = h.text && await goNamed(h.text);
+    if (named) return;
+    if (h.text) return run(async () => { const at = await lookUp(h.text, named === null); remember({ name: h.text, sub: '', lat: at.lat, lon: at.lon }); return at; });
     const { name, sub, lat, lon } = h;
     box.value = name; remember({ name, sub, lat, lon });
     run(async () => ({ lat, lon, accuracy: 0 }));
