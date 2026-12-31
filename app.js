@@ -92,7 +92,7 @@
     const h = el('h2', '', title(p));
     const line = [!tooFar(p) && far(p.metres).join(' '), deal(p), !plain(p) && street(p)].filter(Boolean).join(', ');
     const go = button('go ' + (p.open === false ? 'shut' : p.kind), () => setOff(p), use('go'), time(p)); go.setAttribute('aria-label', `Go to ${title(p)}, ${time(p)}${tooFar(p) ? '' : ' walk'}`);
-    top.replaceChildren(el('div', '', h, el('p', '', line), el('p', '', status(p), p.open == null ? google(p, 'Check Google') : null), sample ? el('p', '', 'Test version, made-up ratings') : null), go);
+    top.replaceChildren(el('div', '', h, el('p', '', line), el('p', '', status(p), p.open == null ? google(p, 'Check Google') : null)), go);
     $('details').textContent = [p.code ? 'Visitors say you need a code, and you get it by buying something.' : p.code === false ? 'Visitors say no code is needed.' : '', p.code && p.mapKind === 'free' ? '' : p.note, accessible(p) && 'Wheelchair accessible.', p.wheelchair === 'no' && 'Not wheelchair accessible.', p.baby && 'Has a changing table.', notes[p.id] === 'yes' && 'You got in here before.', notes[p.id] === 'no' && 'You were turned away here before.'].filter(Boolean).join(' ');
     const g = p.open != null && google(p, 'Check hours on Google'); if (g) $('details').append(el('span', '', g));
     drawTown(p);
@@ -280,17 +280,12 @@
   }
 
   // ---- what visitors share. False until the server answers, so a copy of the app without one simply leaves this out.
-  let sharing = false, sample = false;
+  let sharing = false;
   const mine = load('restroom-mine', {}); // what this device sent, to show it as chosen
   const device = () => { let d = load('restroom-device'); if (!d) save('restroom-device', d = crypto.randomUUID()); return d; };
   async function send(path, body) {
-    if (sample) return window.SAMPLE(path, body, mine);
     const r = await fetch('/api/' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
     const j = await r.json();
-    if (r.status === 503 && location.hostname.endsWith('.pages.dev')) { // a test version without its database
-      await new Promise((ok, no) => { const s = el('script'); s.src = 'sample.js?v=9d55c6dc48'; s.onload = ok; s.onerror = no; document.head.append(s); });
-      sample = true; return send(path, body);
-    }
     if (!r.ok) throw friendly(j.error);
     return j;
   }
