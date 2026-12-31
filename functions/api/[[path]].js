@@ -67,7 +67,7 @@ export async function onRequest({ request, env, params }) {
     const origin = request.headers.get('Origin');
     if (request.method === 'POST' && origin && origin !== url.origin) stop(403, 'Not allowed from another site.');
     if (!env.DB) { // on a test version, name any database that was connected under another name
-      const others = areaOf(url) === 'test' ? Object.keys(env).filter(k => typeof env[k]?.prepare === 'function') : [];
+      const others = areaOf(url) === 'test' ? Object.keys(env).filter(k => k !== 'ASSETS' && typeof env[k]?.prepare === 'function') : [];
       stop(503, 'Sharing isn’t set up yet.' + (others.length ? ` Expected DB, found ${others.join(', ')}.` : ''));
     }
     await prepare(env.DB);
